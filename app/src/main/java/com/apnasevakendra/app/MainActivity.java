@@ -26,22 +26,71 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import java.net.URLEncoder;
+import java.security.SecureRandom;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 public class MainActivity extends Activity {
     private final int navy=Color.rgb(15,28,55), blue=Color.rgb(74,105,255), pale=Color.rgb(243,246,252), ink=Color.rgb(35,45,67), green=Color.rgb(16,153,119);
     private LinearLayout root,content,nav;
     private String page="Dashboard";
+    private String currentUser="Admin", currentRole="Admin";
+    private boolean canEdit=true;
     private JSONArray customers,transactions;
     private EditText searchBox;
     private Spinner serviceFilter;
     private final String logoUrl="https://content.jdmagicbox.com/v2/comp/nawanshahr/i5/9999p1823.1823.260914130601.e4i5/catalogue/apna-seva-kendra-samundra-nawanshahr-pan-card-enrollment-services-cvzitksi7p-250.jpg";
 
-    @Override public void onCreate(Bundle state){super.onCreate(state);loadData();showApp();scheduleDailyReminder();if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},701);}
+    @Override public void onCreate(Bundle state){super.onCreate(state);loadData();if(!authenticateOrSetup())return;showApp();scheduleDailyReminder();if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},701);}
     private void loadData(){
         try{customers=new JSONArray(getPreferences(0).getString("customers","[]"));transactions=new JSONArray(getPreferences(0).getString("transactions","[]"));}
         catch(Exception e){customers=new JSONArray();transactions=new JSONArray();}
     }
     private void persist(){getPreferences(0).edit().putString("customers",customers.toString()).putString("transactions",transactions.toString()).apply();}
+    private String hashPin(String pin,String salt){
+        try{PBEKeySpec spec=new PBEKeySpec(pin.toCharArray(),salt.getBytes("UTF-8"),120000,256);byte[] b=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();StringBuilder out=new StringBuilder();for(byte x:b)out.append(String.format(Locale.US,"%02x",x));spec.clearPassword();return out.toString();}catch(Exception e){return "";}
+    }
+    private String newSalt(){byte[] b=new byte[16];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.US,"%02x",x));return s.toString();}
+    private boolean authenticateOrSetup(){
+        android.content.SharedPreferences p=getPreferences(0);
+        boolean setup=p.getString("adminHash","").isEmpty();
+        LinearLayout form=new LinearLayout(this);form.setPadding(dp(20),dp(12),dp(20),dp(4));form.setOrientation(LinearLayout.VERTICAL);
+        EditText user=field(setup?"Admin email / ID":"Admin email or Staff username",0),pin=field(setup?"Create 6-digit Admin PIN":"PIN",129);pin.setSingleLine(true);form.addView(user);form.addView(pin);
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(setup?"Set up Apna Seva Kendra Admin":"Apna Seva Kendra Login").setMessage(setup?"Create the owner account. This is a local device login, not Google sign-in.":"Sign in with your Admin ID or staff account.").setView(form).setCancelable(false).setPositiveButton(setup?"Create Admin":"Login",(d,w)->{
+            String u=user.getText().toString().trim(),v=pin.getText().toString().trim();
+            if(u.isEmpty()||v.length()<6){toast("Enter an ID and a PIN of at least 6 digits");authenticateOrSetup();return;}
+            if(setup){String salt=newSalt();p.edit().putString("adminEmail",u).putString("adminSalt",salt).putString("adminHash",hashPin(v,salt)).apply();currentUser="Admin";currentRole="Admin";canEdit=true;showApp();scheduleDailyReminder();return;}
+            boolean ok=false;
+            if(u.equalsIgnoreCase(p.getString("adminEmail",""))&&hashPin(v,p.getString("adminSalt","")).equals(p.getString("adminHash",""))){currentUser="Admin";currentRole="Admin";canEdit=true;ok=true;}
+            if(!ok){try{JSONArray staff=new JSONArray(p.getString("staff","[]"));for(int i=0;i<staff.length();i++){JSONObject a=staff.optJSONObject(i);if(a!=null&&a.optString("username").equalsIgnoreCase(u)&&a.optBoolean("active",true)&&hashPin(v,a.optString("salt")).equals(a.optString("pinHash"))){currentUser=a.optString("name",u);currentRole=a.optString("role","Operator");canEdit=!"Viewer".equals(currentRole);ok=true;break;}}}catch(Exception ignored){}}
+            if(ok){showApp();scheduleDailyReminder();}else{toast("Login details incorrect");authenticateOrSetup();}
+        }).setNegativeButton(setup?"Cancel":"Exit",(d,w)->finish());
+        dialog.show();return false;
+    }
+    private void staffPage(){
+        heading("Staff Access");subheading("Admin-controlled staff accounts and permissions");
+        card(text("Signed in: "+currentUser+"  •  "+currentRole,13,blue,true));
+        if(!"Admin".equals(currentRole)){card(text("Only the Admin can create or manage staff accounts.",13,Color.GRAY,false));return;}
+        card(button("＋  Create Staff Account",()->addStaffDialog()));
+        JSONArray staff;try{staff=new JSONArray(getPreferences(0).getString("staff","[]"));}catch(Exception e){staff=new JSONArray();}
+        for(int i=0;i<staff.length();i++){JSONObject a=staff.optJSONObject(i);if(a==null)continue;final int index=i;LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(text(a.optString("name")+"  ·  "+a.optString("role"),15,navy,true));box.addView(text("Login: "+a.optString("username")+"  ·  "+(a.optBoolean("active",true)?"Active":"Disabled"),12,Color.GRAY,false));LinearLayout actions=new LinearLayout(this);actions.addView(smallButton(a.optBoolean("active",true)?"Disable":"Enable",()->toggleStaff(index)),new LinearLayout.LayoutParams(0,dp(42),1));actions.addView(smallButton("Delete",()->deleteStaff(index)),new LinearLayout.LayoutParams(0,dp(42),1));box.addView(actions);card(box);}
+        card(button("Sign Out",()->{currentUser="";currentRole="";canEdit=false;authenticateOrSetup();}));
+    }
+    private void addStaffDialog(){
+        LinearLayout f=new LinearLayout(this);f.setPadding(dp(10),dp(4),dp(10),dp(4));f.setOrientation(LinearLayout.VERTICAL);
+        EditText name=field("Staff full name",0),username=field("Unique username",0),pin=field("Temporary PIN (6+ digits)",129);pin.setSingleLine(true);
+        Spinner role=new Spinner(this);ArrayAdapter<String> ad=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Manager","Operator","Viewer"});role.setAdapter(ad);
+        f.addView(name);f.addView(username);f.addView(pin);f.addView(text("Role / Permission",12,ink,true));f.addView(role);
+        new AlertDialog.Builder(this).setTitle("Create Staff Account").setView(f).setNegativeButton("Cancel",null).setPositiveButton("Create",(d,w)->{
+            String n=name.getText().toString().trim(),u=username.getText().toString().trim(),v=pin.getText().toString().trim();if(n.isEmpty()||u.isEmpty()||v.length()<6){toast("Fill all fields; PIN must be at least 6 digits");return;}
+            try{JSONArray list=new JSONArray(getPreferences(0).getString("staff","[]"));for(int i=0;i<list.length();i++)if(u.equalsIgnoreCase(list.getJSONObject(i).optString("username"))){toast("Username already exists");return;}
+                String salt=newSalt();JSONObject a=new JSONObject();a.put("name",n);a.put("username",u);a.put("salt",salt);a.put("pinHash",hashPin(v,salt));a.put("role",role.getSelectedItem().toString());a.put("active",true);list.put(a);getPreferences(0).edit().putString("staff",list.toString()).apply();render();toast("Staff account created");
+            }catch(Exception e){toast("Could not create staff account");}
+        }).show();
+    }
+    private void toggleStaff(int index){try{JSONArray a=new JSONArray(getPreferences(0).getString("staff","[]"));JSONObject o=a.optJSONObject(index);if(o!=null){o.put("active",!o.optBoolean("active",true));getPreferences(0).edit().putString("staff",a.toString()).apply();render();}}catch(Exception e){toast("Could not update account");}}
+    private void deleteStaff(int index){new AlertDialog.Builder(this).setMessage("Delete this staff account?").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{try{JSONArray a=new JSONArray(getPreferences(0).getString("staff","[]"));JSONArray b=new JSONArray();for(int i=0;i<a.length();i++)if(i!=index)b.put(a.get(i));getPreferences(0).edit().putString("staff",b.toString()).apply();render();}catch(Exception e){toast("Could not delete account");}}).show();}
+
     private String today(){return new SimpleDateFormat("yyyy-MM-dd",Locale.getDefault()).format(new Date());}
     private String money(double n){return "₹"+String.format(Locale.getDefault(),"%.0f",n);}
     private double number(String s){try{return Double.parseDouble(s.trim());}catch(Exception e){return 0;}}
@@ -64,14 +113,14 @@ public class MainActivity extends Activity {
         target.setImageDrawable(null);
     }
     private void render(){
-        content.removeAllViews();nav.removeAllViews();String[] tabs={"Dashboard","Customers","Pending","Reports","Accounts"};String[] icons={"⌂","♙","◷","▥","₹"};
+        content.removeAllViews();nav.removeAllViews();String[] tabs={"Dashboard","Customers","Pending","Reports","Accounts","Staff"};String[] icons={"⌂","♙","◷","▥","₹","♙"};
         for(int i=0;i<tabs.length;i++){final String t=tabs[i];boolean selected=page.equals(t);LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER);item.setOrientation(LinearLayout.VERTICAL);item.setPadding(dp(3),dp(5),dp(3),dp(5));if(selected)item.setBackground(shape(Color.rgb(235,240,255),14));item.addView(text(icons[i],20,selected?blue:Color.rgb(130,139,158),true));item.addView(text(t,9,selected?blue:Color.rgb(130,139,158),true));item.setOnClickListener(v->{page=t;render();});LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,dp(56),1);np.setMargins(dp(2),0,dp(2),0);nav.addView(item,np);}
-        if(page.equals("Dashboard"))dashboard();else if(page.equals("Customers"))customersPage();else if(page.equals("Pending"))pendingPage();else if(page.equals("Reports"))reportsPage();else if(page.equals("Services"))servicesPage();else accountsPage();
+        if(page.equals("Dashboard"))dashboard();else if(page.equals("Customers"))customersPage();else if(page.equals("Pending"))pendingPage();else if(page.equals("Reports"))reportsPage();else if(page.equals("Services"))servicesPage();else if(page.equals("Staff"))staffPage();else accountsPage();
     }
     private void heading(String s){TextView t=text(s,19,Color.rgb(20,32,60),true);t.setPadding(2,dp(8),2,dp(10));content.addView(t);}
     private void subheading(String s){content.addView(text(s,13,Color.GRAY,false));}
     private void card(View v){LinearLayout w=new LinearLayout(this);w.setOrientation(LinearLayout.VERTICAL);w.setPadding(dp(16),dp(14),dp(16),dp(14));GradientDrawable bg=shape(Color.WHITE,20);bg.setStroke(dp(1),Color.rgb(232,236,245));w.setBackground(bg);w.setElevation(dp(3));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);content.addView(w,p);w.addView(v);}
-    private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setTextSize(14);b.setTypeface(null,Typeface.BOLD);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setPadding(dp(14),dp(8),dp(14),dp(8));GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{Color.rgb(43,75,190),Color.rgb(81,107,245)});g.setCornerRadius(dp(15));b.setBackground(g);b.setElevation(dp(2));b.setOnClickListener(v->action.run());return b;}
+    private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setTextSize(14);b.setTypeface(null,Typeface.BOLD);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setPadding(dp(14),dp(8),dp(14),dp(8));GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{Color.rgb(43,75,190),Color.rgb(81,107,245)});g.setCornerRadius(dp(15));b.setBackground(g);b.setElevation(dp(2));b.setOnClickListener(v->{if(!canEdit){toast("Your account has view-only access");return;}action.run();});return b;}
     private Button smallButton(String s,Runnable action){Button b=button(s,action);b.setTextSize(11);return b;}
     private double sum(String type,boolean onlyToday){double n=0;for(int i=0;i<transactions.length();i++){JSONObject o=transactions.optJSONObject(i);if(o!=null&&type.equals(o.optString("type"))&&(!onlyToday||today().equals(o.optString("date"))))n+=o.optDouble("amount",0);}return n;}
     private int pendingCount(){int n=0;for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null&&!"Completed".equals(o.optString("status","Pending")))n++;}return n;}
