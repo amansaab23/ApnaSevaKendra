@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
         setContentView(root);render();
     }
     private void loadLogo(ImageView target){
-        new Thread(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(logoUrl).openConnection();c.setConnectTimeout(7000);c.setReadTimeout(7000);c.setDoInput(true);c.connect();Bitmap b=BitmapFactory.decodeStream(c.getInputStream());c.disconnect();if(b!=null)runOnUiThread(()->target.setImageBitmap(b));}catch(Exception ignored){runOnUiThread(()->{target.setImageDrawable(null);target.setBackground(shape(Color.WHITE,14));});}}).start();
+        new Thread(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(logoUrl).openConnection();c.setConnectTimeout(7000);c.setReadTimeout(7000);c.setDoInput(true);c.connect();Bitmap b=BitmapFactory.decodeStream(c.getInputStream());c.disconnect();if(b!=null)runOnUiThread(()->target.setImageBitmap(b));}catch(Exception ignored){runOnUiThread(()->{target.setImageResource(android.R.drawable.ic_menu_gallery);target.setBackground(shape(Color.WHITE,14));});}}).start();
         target.setImageDrawable(null);
     }
     private void render(){
@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
     }
     private String[] serviceOptions(){java.util.LinkedHashSet<String> s=new java.util.LinkedHashSet<>();s.add("All Services");for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null&&!o.optString("service").trim().isEmpty())s.add(o.optString("service"));}return s.toArray(new String[0]);}
     private void listCustomers(String query,String service){
-        int fixed=4;while(content.getChildCount()>fixed)content.removeViewAt(fixed);String q=query.toLowerCase(Locale.ROOT);int shown=0;
+        int fixed=4;while(content.getChildCount()>5)content.removeViewAt(5);String q=query.toLowerCase(Locale.ROOT);int shown=0;
         for(int i=customers.length()-1;i>=0;i--){JSONObject o=customers.optJSONObject(i);if(o==null)continue;String n=o.optString("name"),p=o.optString("phone");boolean match=(n.toLowerCase(Locale.ROOT).contains(q)||p.contains(q))&&(service.equals("All Services")||service.equals(o.optString("service")));if(match){customerCard(o,i);shown++;}}
         if(shown==0)card(text("No matching customers found.",14,Color.GRAY,false));
     }
