@@ -20,9 +20,15 @@ import java.net.HttpURLConnection;
 import android.graphics.BitmapFactory;
 import android.graphics.Bitmap;
 import android.widget.ImageView;
+import android.content.Intent;
+import android.net.Uri;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import java.net.URLEncoder;
 
 public class MainActivity extends Activity {
-    private final int navy=Color.rgb(18,35,68), blue=Color.rgb(38,105,210), pale=Color.rgb(245,247,252), ink=Color.rgb(37,49,70), green=Color.rgb(18,145,103);
+    private final int navy=Color.rgb(15,28,55), blue=Color.rgb(74,105,255), pale=Color.rgb(243,246,252), ink=Color.rgb(35,45,67), green=Color.rgb(16,153,119);
     private LinearLayout root,content,nav;
     private String page="Dashboard";
     private JSONArray customers,transactions;
@@ -62,9 +68,9 @@ public class MainActivity extends Activity {
     }
     private void render(){
         content.removeAllViews();nav.removeAllViews();
-        String[] tabs={"Dashboard","Customers","Services","Accounts"};String[] icons={"⌂","♙","▣","₹"};
+        String[] tabs={"Dashboard","Customers","Pending","Reports","Accounts"};String[] icons={"⌂","♙","◷","▤","₹"};
         for(int i=0;i<tabs.length;i++){final String t=tabs[i];LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER);item.setOrientation(LinearLayout.VERTICAL);TextView ic=text(icons[i],19,page.equals(t)?blue:Color.GRAY,true);TextView tx=text(t,10,page.equals(t)?blue:Color.GRAY,true);item.addView(ic);item.addView(tx);item.setOnClickListener(v->{page=t;render();});nav.addView(item,new LinearLayout.LayoutParams(0,dp(54),1));}
-        if(page.equals("Dashboard"))dashboard();else if(page.equals("Customers"))customersPage();else if(page.equals("Services"))servicesPage();else accountsPage();
+        if(page.equals("Dashboard"))dashboard();else if(page.equals("Customers"))customersPage();else if(page.equals("Pending"))pendingPage();else if(page.equals("Reports"))reportsPage();else if(page.equals("Services"))servicesPage();else accountsPage();
     }
     private void heading(String s){TextView t=text(s,20,navy,true);t.setPadding(2,dp(5),2,dp(12));content.addView(t);}
     private void subheading(String s){content.addView(text(s,13,Color.GRAY,false));}
@@ -105,7 +111,8 @@ public class MainActivity extends Activity {
         box.addView(text("☎  "+o.optString("phone")+"     •     "+o.optString("service"),12,ink,false));
         if(!o.optString("address").isEmpty())box.addView(text("⌖  "+o.optString("address"),12,Color.GRAY,false));
         if(!o.optString("dob").isEmpty())box.addView(text("DOB: "+o.optString("dob"),12,Color.GRAY,false));
-        box.addView(text("Service Fee: "+money(o.optDouble("fee",0)),12,blue,true));
+        box.addView(text("Service Fee: "+money(o.optDouble("fee",0))+"   •   Due: "+money(o.optDouble("due",0)),12,blue,true));
+        if(o.optDouble("due",0)>0 && !o.optString("phone").isEmpty())box.addView(smallButton("WhatsApp Payment Reminder",()->whatsapp(o,"payment")));
         LinearLayout actions=new LinearLayout(this);actions.setGravity(Gravity.CENTER_VERTICAL);
         actions.addView(smallButton("Edit Details",()->addCustomerDialog(index)),new LinearLayout.LayoutParams(0,dp(43),1));
         actions.addView(smallButton("Update Status",()->statusDialog(index)),new LinearLayout.LayoutParams(0,dp(43),1));box.addView(actions);card(box);
@@ -113,12 +120,12 @@ public class MainActivity extends Activity {
     private void addCustomerDialog(int index){
         JSONObject old=index>=0?customers.optJSONObject(index):null;
         LinearLayout f=new LinearLayout(this);f.setPadding(dp(8),dp(4),dp(8),dp(4));f.setOrientation(LinearLayout.VERTICAL);ScrollView scroll=new ScrollView(this);scroll.addView(f);
-        EditText name=field("Customer full name",0),phone=field("Mobile number",3),address=field("Full address",0),dob=field("Date of Birth (DD-MM-YYYY)",0),service=field("Service / application name",0),fee=field("Service fee (₹)",8194);
-        f.addView(name);f.addView(phone);f.addView(address);f.addView(dob);f.addView(service);f.addView(fee);
-        if(old!=null){name.setText(old.optString("name"));phone.setText(old.optString("phone"));address.setText(old.optString("address"));dob.setText(old.optString("dob"));service.setText(old.optString("service"));fee.setText(String.valueOf(old.optDouble("fee",0)));}
+        EditText name=field("Customer full name",0),phone=field("Mobile number",3),address=field("Full address",0),dob=field("Date of Birth (DD-MM-YYYY)",0),service=field("Service / application name",0),fee=field("Service fee (₹)",8194),due=field("Payment remaining (₹)",8194),dueDate=field("Work due date (DD-MM-YYYY)",0);
+        f.addView(name);f.addView(phone);f.addView(address);f.addView(dob);f.addView(service);f.addView(fee);f.addView(due);f.addView(dueDate);
+        if(old!=null){name.setText(old.optString("name"));phone.setText(old.optString("phone"));address.setText(old.optString("address"));dob.setText(old.optString("dob"));service.setText(old.optString("service"));fee.setText(String.valueOf(old.optDouble("fee",0)));due.setText(String.valueOf(old.optDouble("due",0)));dueDate.setText(old.optString("dueDate"));}
         new AlertDialog.Builder(this).setTitle(old==null?"Add Customer":"Edit Customer Details").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save", (d,w)->{
             if(name.getText().toString().trim().isEmpty()){toast("Customer name is required");return;}
-            try{JSONObject o=old==null?new JSONObject():old;o.put("name",name.getText().toString().trim());o.put("phone",phone.getText().toString().trim());o.put("address",address.getText().toString().trim());o.put("dob",dob.getText().toString().trim());o.put("service",service.getText().toString().trim());o.put("fee",number(fee.getText().toString()));if(old==null){o.put("status","Pending");o.put("date",today());customers.put(o);}persist();render();toast(old==null?"Customer saved":"Customer updated");}catch(Exception e){toast("Could not save customer");}
+            try{JSONObject o=old==null?new JSONObject():old;o.put("name",name.getText().toString().trim());o.put("phone",phone.getText().toString().trim());o.put("address",address.getText().toString().trim());o.put("dob",dob.getText().toString().trim());o.put("service",service.getText().toString().trim());o.put("fee",number(fee.getText().toString()));o.put("due",number(due.getText().toString()));o.put("dueDate",dueDate.getText().toString().trim());if(old==null){o.put("status","Pending");o.put("date",today());customers.put(o);}persist();render();toast(old==null?"Customer saved":"Customer updated");}catch(Exception e){toast("Could not save customer");}
         }).show();
     }
     private void statusDialog(int index){String[] options={"Pending","In Progress","Completed"};new AlertDialog.Builder(this).setTitle("Service Status").setItems(options,(d,w)->{try{customers.optJSONObject(index).put("status",options[w]);}catch(Exception e){}persist();render();toast("Status updated");}).show();}
@@ -131,7 +138,7 @@ public class MainActivity extends Activity {
         sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> a,View v,int p,long id){update.run();}public void onNothingSelected(AdapterView<?> a){}});update.run();
     }
     private int countStatus(String s){int n=0;for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null&&s.equals(o.optString("status","Pending")))n++;}return n;}
-    private View buildCustomerCard(JSONObject o,int index){LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(8),dp(12),dp(8));box.setBackground(shape(Color.WHITE,15));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(9);box.setLayoutParams(p);box.addView(text(o.optString("name"),15,navy,true));box.addView(text(o.optString("service")+"  •  "+o.optString("status","Pending"),12,blue,false));box.addView(smallButton("Update Status",()->statusDialog(index)));return box;}
+    private View buildCustomerCard(JSONObject o,int index){LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(8),dp(12),dp(8));box.setBackground(shape(Color.WHITE,15));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(9);box.setLayoutParams(p);box.addView(text(o.optString("name"),15,navy,true));box.addView(text(o.optString("service")+"  •  "+o.optString("status","Pending"),12,blue,false));if(o.optDouble("due",0)>0)box.addView(text("Payment due: "+money(o.optDouble("due",0)),12,Color.RED,true));LinearLayout actions=new LinearLayout(this);actions.addView(smallButton("Update Status",()->statusDialog(index)),new LinearLayout.LayoutParams(0,dp(42),1));if(!o.optString("phone").isEmpty())actions.addView(smallButton("WhatsApp",()->whatsapp(o,"status")),new LinearLayout.LayoutParams(0,dp(42),1));box.addView(actions);return box;}
     private void accountsPage(){
         heading("Accounts & Finance");metric("Total Income",money(sum("Income",false)),green);metric("Total Expenses",money(sum("Expense",false)),Color.RED);metric("Net Balance",money(sum("Income",false)-sum("Expense",false)),navy);
         card(button("＋   Add Income",()->transactionDialog("Income")));card(button("－   Add Expense",()->transactionDialog("Expense")));heading("Recent Transactions");
@@ -142,5 +149,45 @@ public class MainActivity extends Activity {
         LinearLayout f=new LinearLayout(this);f.setPadding(dp(10),dp(4),dp(10),dp(4));f.setOrientation(LinearLayout.VERTICAL);EditText title=field(type+" description",0),amount=field("Amount (₹)",8194);f.addView(title);f.addView(amount);
         new AlertDialog.Builder(this).setTitle("Add "+type).setView(f).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{if(number(amount.getText().toString())<=0){toast("Enter a valid amount");return;}try{JSONObject o=new JSONObject();o.put("type",type);o.put("title",title.getText().toString().trim().isEmpty()?type:title.getText().toString().trim());o.put("amount",number(amount.getText().toString()));o.put("date",today());transactions.put(o);persist();render();toast(type+" saved");}catch(Exception e){toast("Could not save transaction");}}).show();
     }
+
+    private void whatsapp(JSONObject customer,String mode){
+        try{
+            String phone=customer.optString("phone").replaceAll("[^0-9]","");
+            if(phone.length()==10)phone="91"+phone;
+            String name=customer.optString("name","Customer");
+            String msg=mode.equals("payment")
+                ?"ਸਤ ਸ੍ਰੀ ਅਕਾਲ "+name+" ਜੀ, Apna Seva Kendra ਵੱਲੋਂ ਯਾਦ ਦਿਵਾਉਣਾ ਹੈ ਕਿ ਤੁਹਾਡੀ ਬਕਾਇਆ ਰਕਮ "+money(customer.optDouble("due",0))+" ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਭੁਗਤਾਨ ਕਰ ਦਿਓ। ਧੰਨਵਾਦ।"
+                :"ਸਤ ਸ੍ਰੀ ਅਕਾਲ "+name+" ਜੀ, ਤੁਹਾਡਾ "+customer.optString("service")+" ਦਾ ਕੰਮ Apna Seva Kendra ਵਿਖੇ ਪੂਰਾ ਹੋ ਗਿਆ ਹੈ। ਧੰਨਵਾਦ।";
+            Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/"+phone+"?text="+URLEncoder.encode(msg,"UTF-8")));
+            startActivity(i);
+        }catch(Exception e){toast("WhatsApp could not be opened");}
+    }
+    private void pendingPage(){
+        heading("Pending Work");subheading("Follow up on unfinished jobs and outstanding payments");
+        metric("Open Jobs",String.valueOf(pendingCount()),Color.rgb(225,143,28));
+        int dueCount=0;double dueTotal=0;
+        for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null&&o.optDouble("due",0)>0){dueCount++;dueTotal+=o.optDouble("due",0);}}
+        metric("Customers with dues",String.valueOf(dueCount),Color.RED);metric("Total payment due",money(dueTotal),Color.RED);
+        for(int i=customers.length()-1;i>=0;i--){JSONObject o=customers.optJSONObject(i);if(o==null)continue;
+            boolean open=!"Completed".equals(o.optString("status","Pending"));boolean hasDue=o.optDouble("due",0)>0;
+            if(open||hasDue){LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.VERTICAL);b.addView(text(o.optString("name"),16,navy,true));b.addView(text(o.optString("service")+" • "+o.optString("status","Pending"),12,blue,false));if(hasDue)b.addView(text("Payment due: "+money(o.optDouble("due",0)),13,Color.RED,true));if(!o.optString("dueDate").isEmpty())b.addView(text("Follow-up date: "+o.optString("dueDate"),12,Color.GRAY,false));LinearLayout a=new LinearLayout(this);a.addView(smallButton("Edit",()->addCustomerDialog(i)),new LinearLayout.LayoutParams(0,dp(42),1));if(!o.optString("phone").isEmpty())a.addView(smallButton("WhatsApp",()->whatsapp(o,hasDue?"payment":"status")),new LinearLayout.LayoutParams(0,dp(42),1));b.addView(a);card(b);}
+        }
+    }
+    private void reportsPage(){
+        heading("Business Reports");subheading("Your business performance at a glance");
+        metric("Total customers",String.valueOf(customers.length()),blue);
+        metric("Completed jobs",String.valueOf(countStatus("Completed")),green);
+        metric("Pending jobs",String.valueOf(pendingCount()),Color.rgb(225,143,28));
+        metric("Total income",money(sum("Income",false)),green);
+        metric("Total expenses",money(sum("Expense",false)),Color.RED);
+        metric("Net balance",money(sum("Income",false)-sum("Expense",false)),navy);
+        heading("Service-wise customers");
+        java.util.LinkedHashMap<String,Integer> counts=new java.util.LinkedHashMap<>();
+        for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null){String k=o.optString("service","Other");counts.put(k,counts.containsKey(k)?counts.get(k)+1:1);}}
+        if(counts.isEmpty())card(text("No customer data available for reports yet.",13,Color.GRAY,false));
+        for(String k:counts.keySet())card(text(k+"     "+counts.get(k)+" customers",14,ink,true));
+        card(button("Refresh Report",()->render()));
+    }
+
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
 }
