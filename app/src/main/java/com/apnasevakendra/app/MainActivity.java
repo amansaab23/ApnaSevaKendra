@@ -9,18 +9,26 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import android.text.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
+import android.widget.ImageView;
 
 public class MainActivity extends Activity {
-    private final int navy=Color.rgb(20,55,95), blue=Color.rgb(35,105,190), pale=Color.rgb(242,246,251);
+    private final int navy=Color.rgb(18,35,68), blue=Color.rgb(38,105,210), pale=Color.rgb(245,247,252), ink=Color.rgb(37,49,70), green=Color.rgb(18,145,103);
     private LinearLayout root,content,nav;
     private String page="Dashboard";
     private JSONArray customers,transactions;
     private EditText searchBox;
+    private Spinner serviceFilter;
+    private final String logoUrl="https://content.jdmagicbox.com/v2/comp/nawanshahr/i5/9999p1823.1823.260914130601.e4i5/catalogue/apna-seva-kendra-samundra-nawanshahr-pan-card-enrollment-services-cvzitksi7p-250.jpg";
 
     @Override public void onCreate(Bundle state){super.onCreate(state);loadData();showApp();}
     private void loadData(){
@@ -32,80 +40,107 @@ public class MainActivity extends Activity {
     private String money(double n){return "₹"+String.format(Locale.getDefault(),"%.0f",n);}
     private double number(String s){try{return Double.parseDouble(s.trim());}catch(Exception e){return 0;}}
     private int dp(int v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
+    private GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    private TextView text(String s,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);if(bold)v.setTypeface(null,Typeface.BOLD);v.setPadding(2,4,2,4);return v;}
     private void showApp(){
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(pale);
-        TextView h=text("APNA SEVA KENDRA\nMajari • Business Manager",20,Color.WHITE,true);h.setPadding(20,20,16,18);h.setBackgroundColor(navy);root.addView(h);
-        ScrollView sc=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(14,14,14,18);sc.addView(content);
-        root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));nav=new LinearLayout(this);nav.setPadding(4,7,4,7);nav.setBackgroundColor(Color.WHITE);root.addView(nav);
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(16),dp(14),dp(14),dp(14));
+        GradientDrawable grad=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{navy,blue});grad.setCornerRadii(new float[]{0,0,0,0,dp(20),dp(20),dp(20),dp(20)});header.setBackground(grad);
+        ImageView logo=new ImageView(this);logo.setBackground(shape(Color.WHITE,14));logo.setPadding(dp(4),dp(4),dp(4),dp(4));header.addView(logo,new LinearLayout.LayoutParams(dp(54),dp(54)));
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(12),0,0,0);
+        brand.addView(text("APNA SEVA KENDRA",18,Color.WHITE,true));brand.addView(text("MAJARI  •  BUSINESS MANAGER",10,Color.rgb(220,232,255),true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        root.addView(header);
+        loadLogo(logo);
+        ScrollView sc=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(16),dp(16),dp(20));sc.addView(content);
+        root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        nav=new LinearLayout(this);nav.setPadding(dp(5),dp(6),dp(5),dp(6));nav.setBackgroundColor(Color.WHITE);root.addView(nav);
         setContentView(root);render();
+    }
+    private void loadLogo(ImageView target){
+        new Thread(()->{try{HttpURLConnection c=(HttpURLConnection)new URL(logoUrl).openConnection();c.setConnectTimeout(7000);c.setReadTimeout(7000);c.setDoInput(true);c.connect();Bitmap b=BitmapFactory.decodeStream(c.getInputStream());c.disconnect();if(b!=null)runOnUiThread(()->target.setImageBitmap(b));}catch(Exception ignored){runOnUiThread(()->{target.setImageDrawable(null);target.setBackground(shape(Color.WHITE,14));});}}).start();
+        target.setImageDrawable(null);
     }
     private void render(){
         content.removeAllViews();nav.removeAllViews();
-        String[] tabs={"Dashboard","Customers","Services","Accounts"};
-        for(String t:tabs){Button b=new Button(this);b.setText(t);b.setTextSize(10);b.setAllCaps(false);b.setTextColor(page.equals(t)?blue:navy);b.setBackgroundColor(Color.TRANSPARENT);b.setPadding(2,5,2,5);b.setOnClickListener(v->{page=t;render();});nav.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));}
+        String[] tabs={"Dashboard","Customers","Services","Accounts"};String[] icons={"⌂","♙","▣","₹"};
+        for(int i=0;i<tabs.length;i++){final String t=tabs[i];LinearLayout item=new LinearLayout(this);item.setGravity(Gravity.CENTER);item.setOrientation(LinearLayout.VERTICAL);TextView ic=text(icons[i],19,page.equals(t)?blue:Color.GRAY,true);TextView tx=text(t,10,page.equals(t)?blue:Color.GRAY,true);item.addView(ic);item.addView(tx);item.setOnClickListener(v->{page=t;render();});nav.addView(item,new LinearLayout.LayoutParams(0,dp(54),1));}
         if(page.equals("Dashboard"))dashboard();else if(page.equals("Customers"))customersPage();else if(page.equals("Services"))servicesPage();else accountsPage();
     }
-    private TextView text(String s,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);if(bold)v.setTypeface(null,Typeface.BOLD);v.setPadding(2,5,2,5);return v;}
-    private void heading(String s){content.addView(text(s,19,navy,true));}
-    private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    private void card(View v){LinearLayout w=new LinearLayout(this);w.setOrientation(LinearLayout.VERTICAL);w.setPadding(14,10,14,10);w.setBackground(round(Color.WHITE,14));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);content.addView(w,p);w.addView(v);}
-    private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackground(round(blue,10));b.setOnClickListener(v->action.run());return b;}
+    private void heading(String s){TextView t=text(s,20,navy,true);t.setPadding(2,dp(5),2,dp(12));content.addView(t);}
+    private void subheading(String s){content.addView(text(s,13,Color.GRAY,false));}
+    private void card(View v){LinearLayout w=new LinearLayout(this);w.setOrientation(LinearLayout.VERTICAL);w.setPadding(dp(14),dp(12),dp(14),dp(12));w.setBackground(shape(Color.WHITE,18));w.setElevation(dp(2));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(11);content.addView(w,p);w.addView(v);}
+    private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setTextSize(13);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setPadding(dp(12),dp(4),dp(12),dp(4));b.setBackground(shape(blue,12));b.setOnClickListener(v->action.run());return b;}
+    private Button smallButton(String s,Runnable action){Button b=button(s,action);b.setTextSize(11);return b;}
     private double sum(String type,boolean onlyToday){double n=0;for(int i=0;i<transactions.length();i++){JSONObject o=transactions.optJSONObject(i);if(o!=null&&type.equals(o.optString("type"))&&(!onlyToday||today().equals(o.optString("date"))))n+=o.optDouble("amount",0);}return n;}
-    private void metric(String label,String value){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.addView(text(label,14,Color.DKGRAY,false),new LinearLayout.LayoutParams(0,-2,1));r.addView(text(value,20,blue,true));card(r);}
+    private int pendingCount(){int n=0;for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null&&!"Completed".equals(o.optString("status","Pending")))n++;}return n;}
+    private void metric(String label,String value,int accent){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.addView(text(label,13,Color.GRAY,true),new LinearLayout.LayoutParams(0,-2,1));r.addView(text(value,22,accent,true));card(r);}
     private void dashboard(){
-        heading("Business Overview");int pending=0;for(int i=0;i<customers.length();i++)if(!"Completed".equals(customers.optJSONObject(i).optString("status")))pending++;
-        metric("Total Customers",String.valueOf(customers.length()));metric("Today's Income",money(sum("Income",true)));metric("Pending Services",String.valueOf(pending));metric("Total Balance",money(sum("Income",false)-sum("Expense",false)));
-        heading("Quick Actions");card(button("＋  Add New Customer",()->{page="Customers";render();}));card(button("＋  Add Income / Expense",()->{page="Accounts";render();}));
-        heading("Recent Customers");int start=Math.max(0,customers.length()-4);for(int i=customers.length()-1;i>=start;i--)customerCard(customers.optJSONObject(i),i);
-        if(customers.length()==0)card(text("No customers yet. Add your first customer.",14,Color.GRAY,false));
+        heading("Good day 👋");subheading("Here is your business summary");content.addView(text("OVERVIEW",11,Color.GRAY,true));
+        metric("Total Customers",String.valueOf(customers.length()),blue);metric("Today's Income",money(sum("Income",true)),green);metric("Pending Services",String.valueOf(pendingCount()),Color.rgb(220,140,20));metric("Available Balance",money(sum("Income",false)-sum("Expense",false)),navy);
+        heading("Quick Actions");card(button("＋   Add New Customer",()->{page="Customers";render();addCustomerDialog(-1);}));card(button("＋   Add Income / Expense",()->{page="Accounts";render();}));
+        heading("Recent Customers");int start=Math.max(0,customers.length()-3);for(int i=customers.length()-1;i>=start;i--)customerCard(customers.optJSONObject(i),i);
+        if(customers.length()==0)card(text("Your customer records will appear here.",14,Color.GRAY,false));
     }
-    private EditText field(String hint,int type){EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);e.setTextSize(15);if(type!=0)e.setInputType(type);return e;}
+    private EditText field(String hint,int type){EditText e=new EditText(this);e.setSingleLine(false);e.setHint(hint);e.setTextSize(14);e.setPadding(dp(10),dp(7),dp(10),dp(7));e.setBackground(shape(pale,10));if(type!=0)e.setInputType(type);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);e.setLayoutParams(p);return e;}
     private void customersPage(){
-        heading("Customer Management");card(button("＋  Add Customer",this::addCustomerDialog));searchBox=field("Search name or mobile",0);card(searchBox);
-        searchBox.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){listCustomers(s.toString());}public void afterTextChanged(android.text.Editable e){}});
-        listCustomers("");
+        heading("Customers");subheading(customers.length()+" saved customer records");
+        card(button("＋   Add Customer",()->addCustomerDialog(-1)));
+        searchBox=field("Search by name or mobile",0);card(searchBox);
+        serviceFilter=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,serviceOptions());serviceFilter.setAdapter(adapter);card(serviceFilter);
+        Runnable filter=()->listCustomers(searchBox.getText().toString(),serviceFilter.getSelectedItem()==null?"All Services":serviceFilter.getSelectedItem().toString());
+        searchBox.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){filter.run();}public void afterTextChanged(Editable e){}});
+        serviceFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> a,View v,int p,long id){filter.run();}public void onNothingSelected(AdapterView<?> a){}});
+        listCustomers("","All Services");
     }
-    private void listCustomers(String query){
-        while(content.getChildCount()>2)content.removeViewAt(2);String q=query.toLowerCase(Locale.ROOT);
-        for(int i=customers.length()-1;i>=0;i--){JSONObject o=customers.optJSONObject(i);if(o==null)continue;String n=o.optString("name"),p=o.optString("phone");if(n.toLowerCase(Locale.ROOT).contains(q)||p.contains(q))customerCard(o,i);}
+    private String[] serviceOptions(){java.util.LinkedHashSet<String> s=new java.util.LinkedHashSet<>();s.add("All Services");for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null&&!o.optString("service").trim().isEmpty())s.add(o.optString("service"));}return s.toArray(new String[0]);}
+    private void listCustomers(String query,String service){
+        int fixed=4;while(content.getChildCount()>fixed)content.removeViewAt(fixed);String q=query.toLowerCase(Locale.ROOT);int shown=0;
+        for(int i=customers.length()-1;i>=0;i--){JSONObject o=customers.optJSONObject(i);if(o==null)continue;String n=o.optString("name"),p=o.optString("phone");boolean match=(n.toLowerCase(Locale.ROOT).contains(q)||p.contains(q))&&(service.equals("All Services")||service.equals(o.optString("service")));if(match){customerCard(o,i);shown++;}}
+        if(shown==0)card(text("No matching customers found.",14,Color.GRAY,false));
     }
     private void customerCard(JSONObject o,int index){
-        if(o==null)return;LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(text(o.optString("name"),16,navy,true));
-        box.addView(text("☎ "+o.optString("phone")+"\nService: "+o.optString("service"),13,Color.DKGRAY,false));
-        box.addView(text("Status: "+o.optString("status","Pending")+"    •    Fee: "+money(o.optDouble("fee",0)),13,blue,true));
-        box.addView(button("Update Status",()->statusDialog(index)));card(box);
+        if(o==null)return;LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.addView(text(o.optString("name","Customer"),16,navy,true),new LinearLayout.LayoutParams(0,-2,1));
+        TextView status=text(o.optString("status","Pending"),10,blue,true);status.setBackground(shape(Color.rgb(231,240,255),20));status.setPadding(dp(9),dp(5),dp(9),dp(5));top.addView(status);box.addView(top);
+        box.addView(text("☎  "+o.optString("phone")+"     •     "+o.optString("service"),12,ink,false));
+        if(!o.optString("address").isEmpty())box.addView(text("⌖  "+o.optString("address"),12,Color.GRAY,false));
+        if(!o.optString("dob").isEmpty())box.addView(text("DOB: "+o.optString("dob"),12,Color.GRAY,false));
+        box.addView(text("Service Fee: "+money(o.optDouble("fee",0)),12,blue,true));
+        LinearLayout actions=new LinearLayout(this);actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.addView(smallButton("Edit Details",()->addCustomerDialog(index)),new LinearLayout.LayoutParams(0,dp(43),1));
+        actions.addView(smallButton("Update Status",()->statusDialog(index)),new LinearLayout.LayoutParams(0,dp(43),1));box.addView(actions);card(box);
     }
-    private void addCustomerDialog(){
-        LinearLayout f=new LinearLayout(this);f.setPadding(12,4,12,4);f.setOrientation(LinearLayout.VERTICAL);
-        EditText name=field("Customer name",0),phone=field("Mobile number",3),service=field("Service / application",0),fee=field("Service fee (₹)",8194);
-        f.addView(name);f.addView(phone);f.addView(service);f.addView(fee);
-        new AlertDialog.Builder(this).setTitle("New Customer").setView(f).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+    private void addCustomerDialog(int index){
+        JSONObject old=index>=0?customers.optJSONObject(index):null;
+        LinearLayout f=new LinearLayout(this);f.setPadding(dp(8),dp(4),dp(8),dp(4));f.setOrientation(LinearLayout.VERTICAL);ScrollView scroll=new ScrollView(this);scroll.addView(f);
+        EditText name=field("Customer full name",0),phone=field("Mobile number",3),address=field("Full address",0),dob=field("Date of Birth (DD-MM-YYYY)",0),service=field("Service / application name",0),fee=field("Service fee (₹)",8194);
+        f.addView(name);f.addView(phone);f.addView(address);f.addView(dob);f.addView(service);f.addView(fee);
+        if(old!=null){name.setText(old.optString("name"));phone.setText(old.optString("phone"));address.setText(old.optString("address"));dob.setText(old.optString("dob"));service.setText(old.optString("service"));fee.setText(String.valueOf(old.optDouble("fee",0)));}
+        new AlertDialog.Builder(this).setTitle(old==null?"Add Customer":"Edit Customer Details").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save", (d,w)->{
             if(name.getText().toString().trim().isEmpty()){toast("Customer name is required");return;}
-            try{JSONObject o=new JSONObject();o.put("name",name.getText().toString().trim());o.put("phone",phone.getText().toString().trim());o.put("service",service.getText().toString().trim());o.put("fee",number(fee.getText().toString()));o.put("status","Pending");o.put("date",today());customers.put(o);persist();render();toast("Customer saved");}catch(Exception e){toast("Could not save customer");}
+            try{JSONObject o=old==null?new JSONObject():old;o.put("name",name.getText().toString().trim());o.put("phone",phone.getText().toString().trim());o.put("address",address.getText().toString().trim());o.put("dob",dob.getText().toString().trim());o.put("service",service.getText().toString().trim());o.put("fee",number(fee.getText().toString()));if(old==null){o.put("status","Pending");o.put("date",today());customers.put(o);}persist();render();toast(old==null?"Customer saved":"Customer updated");}catch(Exception e){toast("Could not save customer");}
         }).show();
     }
-    private void statusDialog(int index){
-        String[] options={"Pending","In Progress","Completed"};new AlertDialog.Builder(this).setTitle("Service Status").setItems(options,(d,w)->{try{customers.optJSONObject(index).put("status",options[w]);}catch(Exception e){}persist();render();toast("Status updated");}).show();
-    }
+    private void statusDialog(int index){String[] options={"Pending","In Progress","Completed"};new AlertDialog.Builder(this).setTitle("Service Status").setItems(options,(d,w)->{try{customers.optJSONObject(index).put("status",options[w]);}catch(Exception e){}persist();render();toast("Status updated");}).show();}
     private void servicesPage(){
-        heading("Service Tracking");int p=0,doing=0,done=0;for(int i=0;i<customers.length();i++){String s=customers.optJSONObject(i).optString("status","Pending");if("Completed".equals(s))done++;else if("In Progress".equals(s))doing++;else p++;}
-        metric("Pending",String.valueOf(p));metric("In Progress",String.valueOf(doing));metric("Completed",String.valueOf(done));heading("All Service Records");
-        for(int i=customers.length()-1;i>=0;i--)customerCard(customers.optJSONObject(i),i);if(customers.length()==0)card(text("Service records will appear here after adding customers.",14,Color.GRAY,false));
+        heading("Service Tracking");subheading("Filter records by service and progress");
+        metric("Pending",String.valueOf(countStatus("Pending")),Color.rgb(220,140,20));metric("In Progress",String.valueOf(countStatus("In Progress")),blue);metric("Completed",String.valueOf(countStatus("Completed")),green);
+        Spinner sp=new Spinner(this);ArrayAdapter<String> ad=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,serviceOptions());sp.setAdapter(ad);card(sp);
+        LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);content.addView(list);
+        Runnable update=()->{list.removeAllViews();String selected=sp.getSelectedItem()==null?"All Services":sp.getSelectedItem().toString();for(int i=customers.length()-1;i>=0;i--){JSONObject o=customers.optJSONObject(i);if(o!=null&&(selected.equals("All Services")||selected.equals(o.optString("service")))){View v=buildCustomerCard(o,i);list.addView(v);}}};
+        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> a,View v,int p,long id){update.run();}public void onNothingSelected(AdapterView<?> a){}});update.run();
     }
+    private int countStatus(String s){int n=0;for(int i=0;i<customers.length();i++){JSONObject o=customers.optJSONObject(i);if(o!=null&&s.equals(o.optString("status","Pending")))n++;}return n;}
+    private View buildCustomerCard(JSONObject o,int index){LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(8),dp(12),dp(8));box.setBackground(shape(Color.WHITE,15));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(9);box.setLayoutParams(p);box.addView(text(o.optString("name"),15,navy,true));box.addView(text(o.optString("service")+"  •  "+o.optString("status","Pending"),12,blue,false));box.addView(smallButton("Update Status",()->statusDialog(index)));return box;}
     private void accountsPage(){
-        heading("Income & Expenses");metric("Total Income",money(sum("Income",false)));metric("Total Expenses",money(sum("Expense",false)));metric("Balance",money(sum("Income",false)-sum("Expense",false)));
-        card(button("＋  Add Income",()->transactionDialog("Income")));card(button("－  Add Expense",()->transactionDialog("Expense")));heading("Recent Transactions");
-        for(int i=transactions.length()-1;i>=Math.max(0,transactions.length()-15);i--){JSONObject o=transactions.optJSONObject(i);if(o==null)continue;LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(text(o.optString("title")+"\n"+o.optString("date"),14,Color.DKGRAY,false),new LinearLayout.LayoutParams(0,-2,1));
-            boolean income=o.optString("type").equals("Income");r.addView(text((income?"+ ":"- ")+money(o.optDouble("amount")),15,income?Color.rgb(20,130,70):Color.RED,true));card(r);}
+        heading("Accounts & Finance");metric("Total Income",money(sum("Income",false)),green);metric("Total Expenses",money(sum("Expense",false)),Color.RED);metric("Net Balance",money(sum("Income",false)-sum("Expense",false)),navy);
+        card(button("＋   Add Income",()->transactionDialog("Income")));card(button("－   Add Expense",()->transactionDialog("Expense")));heading("Recent Transactions");
+        for(int i=transactions.length()-1;i>=Math.max(0,transactions.length()-15);i--){JSONObject o=transactions.optJSONObject(i);if(o==null)continue;LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.addView(text(o.optString("title")+"\n"+o.optString("date"),13,ink,false),new LinearLayout.LayoutParams(0,-2,1));boolean income=o.optString("type").equals("Income");r.addView(text((income?"+ ":"- ")+money(o.optDouble("amount")),15,income?green:Color.RED,true));card(r);}
         if(transactions.length()==0)card(text("No transactions recorded yet.",14,Color.GRAY,false));
     }
     private void transactionDialog(String type){
-        LinearLayout f=new LinearLayout(this);f.setPadding(12,4,12,4);f.setOrientation(LinearLayout.VERTICAL);EditText title=field(type+" description",0),amount=field("Amount (₹)",8194);f.addView(title);f.addView(amount);
-        new AlertDialog.Builder(this).setTitle("Add "+type).setView(f).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
-            if(number(amount.getText().toString())<=0){toast("Enter a valid amount");return;}
-            try{JSONObject o=new JSONObject();o.put("type",type);o.put("title",title.getText().toString().trim().isEmpty()?type:title.getText().toString().trim());o.put("amount",number(amount.getText().toString()));o.put("date",today());transactions.put(o);persist();render();toast(type+" saved");}catch(Exception e){toast("Could not save transaction");}
-        }).show();
+        LinearLayout f=new LinearLayout(this);f.setPadding(dp(10),dp(4),dp(10),dp(4));f.setOrientation(LinearLayout.VERTICAL);EditText title=field(type+" description",0),amount=field("Amount (₹)",8194);f.addView(title);f.addView(amount);
+        new AlertDialog.Builder(this).setTitle("Add "+type).setView(f).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{if(number(amount.getText().toString())<=0){toast("Enter a valid amount");return;}try{JSONObject o=new JSONObject();o.put("type",type);o.put("title",title.getText().toString().trim().isEmpty()?type:title.getText().toString().trim());o.put("amount",number(amount.getText().toString()));o.put("date",today());transactions.put(o);persist();render();toast(type+" saved");}catch(Exception e){toast("Could not save transaction");}}).show();
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
 }
