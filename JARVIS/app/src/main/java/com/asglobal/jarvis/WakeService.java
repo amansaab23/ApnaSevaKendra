@@ -3,25 +3,273 @@ package com.asglobal.jarvis;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 public class WakeService extends Service {
+    public static final String ACTION_START = "com.asglobal.jarvis.START_WAKE";
+    public static final String ACTION_STOP = "com.asglobal.jarvis.STOP_WAKE";
     private static final String CHANNEL = "jarvis_mic";
+    private static final int NOTIFICATION_ID = 7;
+    private static final String PREFS = "jarvis_secure";
+    private static final String KEY_ALIAS = "JARVIS_GEMINI_AES";
+    private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=";
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private WakeWordEngine wakeWord;
+    private SpeechRecognizer recognizer;
+    private TextToSpeech tts;
+    private PowerManager.WakeLock wakeLock;
+    private boolean shuttingDown = false;
+
     @Override public void onCreate() {
         super.onCreate();
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
-            new NotificationChannel(CHANNEL, "JARVIS microphone service", NotificationManager.IMPORTANCE_LOW));
+        createNotificationChannel();
+        startForeground(NOTIFICATION_ID, buildNotification("Listening locally for “Hey Jarvis”."));
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "JARVIS:WakeListening");
+        wakeLock.acquire();
+        tts = new TextToSpeech(this, result -> {
+            if (result == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("en", "IN"));
+        });
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(android.os.Bundle params) {}
+                @Override public void onBeginningOfSpeech() { updateNotification("Listening to your command."); }
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() { updateNotification("Processing your voice command."); }
+                @Override public void onError(int error) {
+                    if (!shuttingDown) {
+                        updateNotification("Didn't catch that. Say “Hey Jarvis” again.");
+                        resumeWakeWord(1800);
+                    }
+                }
+                @Override public void onResults(android.os.Bundle results) {
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String command = (matches == null || matches.isEmpty()) ? "" : matches.get(0);
+                    if (command.trim().isEmpty()) resumeWakeWord(1200);
+                    else askGemini(command);
+                }
+                @Override public void onPartialResults(android.os.Bundle partialResults) {}
+                @Override public void onEvent(int eventType, android.os.Bundle params) {}
+            });
+        }
+        wakeWord = new WakeWordEngine(this, () -> onWakeDetected());
+        wakeWord.start();
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        return START_STICKY;
+    }
+
+    private void onWakeDetected() {
+        if (shuttingDown) return;
+        updateNotification("Hey Jarvis detected. Listening for your command.");
+        if (tts != null) tts.speak("Yes, I am listening.", TextToSpeech.QUEUE_FLUSH, null, "wake_ack");
+        handler.postDelayed(this::startCommandListening, 900);
+    }
+
+    private void startCommandListening() {
+        if (shuttingDown) return;
+        if (recognizer == null) {
+            updateNotification("Speech recognition is unavailable on this phone.");
+            resumeWakeWord(3500);
+            return;
+        }
+        try {
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS");
+            recognizer.startListening(intent);
+        } catch (Exception e) {
+            updateNotification("Voice input could not start. Say “Hey Jarvis” again.");
+            resumeWakeWord(2500);
+        }
+    }
+
+    private void askGemini(String prompt) {
+        updateNotification("JARVIS is thinking.");
+        network.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                String key = readEncrypted();
+                if (key == null || key.isEmpty()) throw new Exception("Open JARVIS once and save your Gemini API key.");
+                JSONObject part = new JSONObject().put("text",
+                    "You are JARVIS, a helpful personal voice assistant. Reply naturally and concisely in the same language the user speaks. Support Punjabi (Gurmukhi), Hindi and English. If the user mixes languages, respond in the same mix. User said: " + prompt);
+                JSONObject body = new JSONObject()
+                    .put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(part))))
+                    .put("generationConfig", new JSONObject().put("temperature", 0.6).put("maxOutputTokens", 700));
+                URL url = new URL(GEMINI_URL + java.net.URLEncoder.encode(key, "UTF-8"));
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(30000);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                int code = connection.getResponseCode();
+                BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream(),
+                    StandardCharsets.UTF_8));
+                StringBuilder response = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) response.append(line);
+                if (code < 200 || code >= 300) throw new Exception("Gemini API error (" + code + "). Check API key or access.");
+                JSONObject parsed = new JSONObject(response.toString());
+                String answer = parsed.getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim();
+                handler.post(() -> speakAnswer(answer));
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "Please check your internet and API key." : e.getMessage();
+                handler.post(() -> {
+                    updateNotification("JARVIS could not answer. " + message);
+                    speakAndResume("Sorry, I could not complete that request.");
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
+    private void speakAnswer(String answer) {
+        updateNotification("JARVIS is replying. Say “Hey Jarvis” again when ready.");
+        if (tts == null) {
+            resumeWakeWord(2500);
+            return;
+        }
+        tts.setLanguage(detectLanguage(answer));
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) {}
+            @Override public void onDone(String id) {
+                if ("jarvis_reply".equals(id)) resumeWakeWord(900);
+            }
+            @Override public void onError(String id) {
+                if ("jarvis_reply".equals(id)) resumeWakeWord(900);
+            }
+        });
+        tts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply");
+    }
+
+    private void speakAndResume(String message) {
+        if (tts != null) {
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_error");
+            resumeWakeWord(3000);
+        } else resumeWakeWord(1500);
+    }
+
+    private void resumeWakeWord(long delayMs) {
+        handler.postDelayed(() -> {
+            if (!shuttingDown && wakeWord != null) {
+                updateNotification("Listening locally for “Hey Jarvis”.");
+                try { wakeWord.resume(); } catch (Exception ignored) {}
+            }
+        }, delayMs);
+    }
+
+    private Locale detectLanguage(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            Character.UnicodeBlock block = Character.UnicodeBlock.of(text.charAt(i));
+            if (block == Character.UnicodeBlock.GURMUKHI) return new Locale("pa", "IN");
+            if (block == Character.UnicodeBlock.DEVANAGARI) return new Locale("hi", "IN");
+        }
+        return new Locale("en", "IN");
+    }
+
+    private String readEncrypted() throws Exception {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String ivText = prefs.getString("key_iv", null);
+        String dataText = prefs.getString("key_data", null);
+        if (ivText == null || dataText == null) return null;
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        SecretKey secret = (SecretKey) store.getKey(KEY_ALIAS, null);
+        if (secret == null) throw new Exception("Gemini key not found. Save it again in JARVIS.");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, secret, new GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)));
+        return new String(cipher.doFinal(Base64.decode(dataText, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL, "JARVIS voice assistant", NotificationManager.IMPORTANCE_LOW));
+        }
+    }
+
+    private Notification buildNotification(String message) {
+        Intent open = new Intent(this, MainActivity.class);
+        PendingIntent pending = PendingIntent.getActivity(this, 0, open,
+            PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
             ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        Notification notification = builder.setContentTitle("JARVIS is active")
-            .setContentText("Microphone service is running. Wake-word detection is not yet configured.")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now).build();
-        startForeground(7, notification);
+        return builder.setContentTitle("JARVIS is active")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(pending)
+            .setOngoing(true)
+            .build();
     }
-    @Override public int onStartCommand(Intent intent, int flags, int startId) { return START_STICKY; }
+
+    private void updateNotification(String message) {
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        manager.notify(NOTIFICATION_ID, buildNotification(message));
+    }
+
+    @Override public void onDestroy() {
+        shuttingDown = true;
+        if (wakeWord != null) wakeWord.release();
+        if (recognizer != null) { recognizer.cancel(); recognizer.destroy(); }
+        if (tts != null) { tts.stop(); tts.shutdown(); }
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        network.shutdownNow();
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
     @Override public IBinder onBind(Intent intent) { return null; }
 }
