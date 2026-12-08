@@ -32,6 +32,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -56,6 +58,9 @@ public class WakeService extends Service {
     private TextToSpeech tts;
     private PowerManager.WakeLock wakeLock;
     private boolean shuttingDown = false;
+    private String pendingAction = null;
+    private String pendingNumber = null;
+    private String pendingMessage = null;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -84,8 +89,11 @@ public class WakeService extends Service {
                 @Override public void onResults(android.os.Bundle results) {
                     ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     String command = (matches == null || matches.isEmpty()) ? "" : matches.get(0);
-                    if (command.trim().isEmpty()) resumeWakeWord(1200);
-                    else askGemini(command);
+                    if (command.trim().isEmpty()) {
+                        resumeWakeWord(1200);
+                    } else if (!handlePhoneCommand(command)) {
+                        askGemini(command);
+                    }
                 }
                 @Override public void onPartialResults(android.os.Bundle partialResults) {}
                 @Override public void onEvent(int eventType, android.os.Bundle params) {}
@@ -128,6 +136,85 @@ public class WakeService extends Service {
             updateNotification("Voice input could not start. Say “Hey Jarvis” again.");
             resumeWakeWord(2500);
         }
+    }
+
+
+    /**
+     * Handles a small, explicit allow-list of phone actions.
+     * Calls open the system dialer (never place a call silently).
+     * Messages open the SMS composer with text prefilled (the user presses Send).
+     */
+    private boolean handlePhoneCommand(String command) {
+        String normalized = command == null ? "" : command.trim();
+        String lower = normalized.toLowerCase(Locale.ROOT);
+
+        if (pendingAction != null) {
+            if (lower.matches("(?s).*(\byes\b|\bconfirm\b|ਹਾਂ|ਹਾਂਜੀ|ਠੀਕ ਹੈ|करो|हाँ|जी हाँ).*")) {
+                String action = pendingAction;
+                String number = pendingNumber;
+                String message = pendingMessage;
+                clearPendingAction();
+                executePhoneAction(action, number, message);
+                return true;
+            }
+            if (lower.matches("(?s).*(\bno\b|\bcancel\b|ਨਹੀਂ|ਰੱਦ|नहीं|रद्द).*")) {
+                clearPendingAction();
+                speakAndResume("ਠੀਕ ਹੈ, ਮੈਂ ਰੱਦ ਕਰ ਦਿੱਤਾ।");
+                return true;
+            }
+            clearPendingAction();
+        }
+
+        Matcher numberMatcher = Pattern.compile("(?<!\d)(?:\+?91[ -]?)?[6-9]\d{9}(?!\d)").matcher(normalized);
+        if (!numberMatcher.find()) return false;
+        String number = numberMatcher.group().replaceAll("[^0-9+]", "");
+        if (number.startsWith("+91")) number = number.substring(3);
+        else if (number.startsWith("91") && number.length() == 12) number = number.substring(2);
+
+        boolean isMessage = lower.matches("(?s).*(\b(message|text|sms|whatsapp)\b|ਮੈਸੇਜ|ਸੁਨੇਹਾ|मैसेज|संदेश).*");
+        boolean isCall = lower.matches("(?s).*(\b(call|phone|dial|ring)\b|ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|ਕਰੋ|कॉल|फोन).*");
+        if (!isMessage && !isCall) return false;
+
+        pendingNumber = number;
+        if (isMessage) {
+            Matcher bodyMatcher = Pattern.compile("(?i)(?:\b(?:saying|that|message is)\b|ਕਿ|ਲਿਖੋ|कि|लिखो)\s+(.+)$").matcher(normalized);
+            pendingMessage = bodyMatcher.find() ? bodyMatcher.group(1).trim() : "";
+            pendingAction = "sms";
+            speakAndResume("ਕੀ ਮੈਂ " + number + " ਲਈ ਮੈਸੇਜ ਤਿਆਰ ਕਰਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।");
+        } else {
+            pendingMessage = null;
+            pendingAction = "call";
+            speakAndResume("ਕੀ ਮੈਂ " + number + " ਦਾ ਨੰਬਰ ਡਾਇਲਰ ਵਿੱਚ ਖੋਲ੍ਹਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।");
+        }
+        handler.postDelayed(this::clearPendingAction, 30000);
+        return true;
+    }
+
+    private void executePhoneAction(String action, String number, String message) {
+        try {
+            Intent intent;
+            if ("call".equals(action)) {
+                intent = new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + number));
+            } else {
+                intent = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + number));
+                if (message != null && !message.isEmpty()) intent.putExtra("sms_body", message);
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            if ("call".equals(action)) {
+                speakAndResume("ਡਾਇਲਰ ਖੁੱਲ੍ਹ ਗਿਆ ਹੈ। ਕਾਲ ਕਰਨ ਲਈ ਫੋਨ ਵਿੱਚ ਬਟਨ ਦਬਾਓ।");
+            } else {
+                speakAndResume("ਮੈਸੇਜ ਐਪ ਖੁੱਲ੍ਹ ਗਈ ਹੈ। ਚੈੱਕ ਕਰਕੇ Send ਦਬਾਓ।");
+            }
+        } catch (Exception e) {
+            speakAndResume("ਮਾਫ਼ ਕਰਨਾ, ਫੋਨ ਐਪ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ।");
+        }
+    }
+
+    private void clearPendingAction() {
+        pendingAction = null;
+        pendingNumber = null;
+        pendingMessage = null;
     }
 
     private void askGemini(String prompt) {
