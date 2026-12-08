@@ -314,6 +314,14 @@ public class MainActivity extends Activity {
     }
 
     private void startListening() {
+        // The always-on wake-word service also owns the microphone. Stop it before
+        // opening the manual speech recognizer, otherwise Android may return NO_MATCH.
+        stopService(new Intent(this, WakeService.class));
+        status.setText("Switching microphone to manual voice mode…");
+        new android.os.Handler(getMainLooper()).postDelayed(this::startListeningNow, 800);
+    }
+
+    private void startListeningNow() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
             return;
@@ -325,7 +333,8 @@ public class MainActivity extends Activity {
         status.setText("Listening… Speak Punjabi, Hindi or English.");
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIS");
         recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
             public void onReadyForSpeech(Bundle b) {}
@@ -359,7 +368,10 @@ public class MainActivity extends Activity {
                     askGemini(said);
                 }
             }
-            public void onPartialResults(Bundle b) {}
+            public void onPartialResults(Bundle b) {
+                ArrayList<String> partial = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (partial != null && !partial.isEmpty()) status.setText("Hearing: " + partial.get(0));
+            }
             public void onEvent(int t, Bundle b) {}
         });
         recognizer.startListening(intent);
