@@ -168,7 +168,7 @@ public class WakeService extends Service {
         else if (number.startsWith("91") && number.length() == 12) number = number.substring(2);
 
         boolean isWhatsApp = lower.matches("(?s).*(\\bwhatsapp\\b|ਵਟਸਐਪ|व्हाट्सऐप).*");
-        boolean isMessage = isWhatsApp || lower.matches("(?s).*(\\b(send|message|text|sms)\\b|ਭੇਜੋ|ਮੈਸੇਜ|ਸੁਨੇਹਾ|भेजो|मैसेज|संदेश).*");
+        boolean isMessage = isWhatsApp || lower.matches("(?s).*(\\b(send|message|text|sms|bhej|bhejo)\\b|ਭੇਜੋ|ਭੇਜ ਦੇ|ਮੈਸੇਜ|ਸੁਨੇਹਾ|भेजो|भेज|मैसेज|संदेश).*");
         boolean isCall = lower.matches("(?s).*(\\b(call|phone|dial|ring)\\b|ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|कॉल|फोन).*");
         if (!isMessage && !isCall) return false;
 
@@ -198,7 +198,12 @@ public class WakeService extends Service {
         body = body.replaceFirst("(?i)^\\s*(?:please\\s*)?(?:send|text|sms|message|whatsapp)\\b", " ");
         body = body.replaceFirst("^\\s*(?:ਮੈਸੇਜ|ਸੁਨੇਹਾ|ਭੇਜੋ|ਵਟਸਐਪ|मैसेज|संदेश|भेजो|व्हाट्सऐप)\\s*", " ");
         body = body.replaceFirst("(?i)^\\s*(?:this\\s+)?(?:message\\s+)?(?:saying|that|is|to)\\b", " ");
+        body = body.replaceFirst("(?i)^\\s*(?:saying|that|is)\\b", " ");
+        body = body.replaceFirst("(?i)^\\s*(?:te|nu|noo)\\b", " ");
+        body = body.replaceFirst("^\\s*(?:ਤੇ|ਨੂੰ|ਨੁੰ)\\s*", " ");
+        body = body.replaceFirst("(?i)\\s+(?:send|bhej|bhejo|bhej de|भेजो|भेज|ਭੇਜੋ|ਭੇਜ ਦੇ)\\s*$", " ");
         body = body.replaceFirst("(?i)\\bto\\s*$", " ");
+        if (body.trim().equalsIgnoreCase("this") || body.trim().equalsIgnoreCase("message")) body = "";
         body = body.replaceAll("^[\\s,:;.-]+|[\\s,:;.-]+$", "").trim();
         return body;
     }
