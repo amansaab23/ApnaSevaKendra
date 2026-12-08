@@ -408,7 +408,11 @@ public class MainActivity extends Activity {
                 StringBuilder response = new StringBuilder();
                 String line;
                 while ((line = reader.readLine()) != null) response.append(line);
-                if (code < 200 || code >= 300) {\n                    String detail = response.toString();\n                    if (detail.length() > 1200) detail = detail.substring(0, 1200);\n                    throw new Exception("Gemini API HTTP " + code + ": " + detail);\n                }
+                if (code < 200 || code >= 300) {
+                    String detail = response.toString();
+                    if (detail.length() > 1200) detail = detail.substring(0, 1200);
+                    throw new Exception("Gemini API HTTP " + code + ": " + detail);
+                }
                 JSONObject parsed = new JSONObject(response.toString());
                 String answer = parsed.getJSONArray("candidates").getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim();
