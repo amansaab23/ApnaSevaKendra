@@ -112,19 +112,16 @@ public class MainActivity extends Activity {
         activate.setText("▶  START HANDS-FREE JARVIS");
         root.addView(activate);
         activate.setOnClickListener(v -> {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
-                status.setText("Allow microphone access, then tap Activate Hey Jarvis again.");
+            ArrayList<String> missing = new ArrayList<>();
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECORD_AUDIO);
+            if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.CALL_PHONE);
+            if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.SEND_SMS);
+            if (!missing.isEmpty()) {
+                requestPermissions(missing.toArray(new String[0]), MIC_PERMISSION);
+                status.setText("Allow microphone, phone-call and SMS permissions. If Call/SMS permission is denied, JARVIS will open the phone app instead.");
                 return;
             }
-            try {
-                Intent service = new Intent(this, WakeService.class);
-                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-                else startService(service);
-                status.setText("JARVIS is active. Say “Hey Jarvis” to wake it.");
-            } catch (Exception e) {
-                status.setText("Could not start JARVIS: " + safeMessage(e));
-            }
+            startWakeService();
         });
 
         Button stop = new Button(this);
@@ -144,6 +141,36 @@ public class MainActivity extends Activity {
         });
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        }
+    }
+
+    private void startWakeService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            status.setText("Microphone permission is required to activate JARVIS.");
+            return;
+        }
+        try {
+            Intent service = new Intent(this, WakeService.class);
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
+            status.setText("JARVIS is active. Say “Hey Jarvis” to wake it.");
+        } catch (Exception e) {
+            status.setText("Could not start JARVIS: " + safeMessage(e));
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == MIC_PERMISSION) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startWakeService();
+                if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+                    status.setText("JARVIS active. Call/SMS permission denied: those actions will open the phone app for manual completion.");
+                }
+            } else {
+                status.setText("Microphone permission is required. Enable it in Android App Settings.");
+            }
         }
     }
 
