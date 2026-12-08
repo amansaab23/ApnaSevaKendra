@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
         root.addView(sub);
 
         status = new TextView(this);
-        status.setText("Hello. I am ready.\nSet your Gemini API key, then tap Speak.");
+        status.setText("Hello. Save your Gemini API key, then activate Hey Jarvis.");
         status.setTextColor(Color.WHITE);
         status.setTextSize(18);
         status.setGravity(Gravity.CENTER);
@@ -108,6 +108,33 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        Button activate = new Button(this);
+        activate.setText("▶  ACTIVATE HEY JARVIS");
+        root.addView(activate);
+        activate.setOnClickListener(v -> {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
+                status.setText("Allow microphone access, then tap Activate Hey Jarvis again.");
+                return;
+            }
+            try {
+                Intent service = new Intent(this, WakeService.class);
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+                else startService(service);
+                status.setText("JARVIS is active. Say “Hey Jarvis” to wake it.");
+            } catch (Exception e) {
+                status.setText("Could not start JARVIS: " + safeMessage(e));
+            }
+        });
+
+        Button stop = new Button(this);
+        stop.setText("■  STOP JARVIS");
+        root.addView(stop);
+        stop.setOnClickListener(v -> {
+            stopService(new Intent(this, WakeService.class));
+            status.setText("JARVIS listening stopped.");
+        });
+
         setContentView(root);
 
         tts = new TextToSpeech(this, result -> {
