@@ -6,6 +6,8 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.database.Cursor;
+import android.provider.ContactsContract;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -61,6 +63,7 @@ public class WakeService extends Service {
     private String pendingAction = null;
     private String pendingNumber = null;
     private String pendingMessage = null;
+    private final ArrayList<String[]> pendingContactMatches = new ArrayList<>();
 
     @Override public void onCreate() {
         super.onCreate();
@@ -147,6 +150,26 @@ public class WakeService extends Service {
         String normalized = command == null ? "" : command.trim();
         String lower = normalized.toLowerCase(Locale.ROOT);
 
+        if ("choose_contact".equals(pendingAction)) {
+            String choice = lower.replaceAll("[^0-9]", "");
+            int index = -1;
+            if (!choice.isEmpty()) {
+                try { index = Integer.parseInt(choice) - 1; } catch (Exception ignored) {}
+            } else if (lower.matches(".*(first|one|ਪਹਿਲਾ|ਪਹਿਲੀ|पहला|एक).*")) index = 0;
+            else if (lower.matches(".*(second|two|ਦੂਜਾ|ਦੂਜੀ|दूसरा|दो).*")) index = 1;
+            if (index >= 0 && index < pendingContactMatches.size()) {
+                String[] chosen = pendingContactMatches.get(index);
+                pendingContactMatches.clear();
+                pendingAction = null;
+                executePhoneAction("call", chosen[1], null);
+            } else {
+                pendingContactMatches.clear();
+                pendingAction = null;
+                speakAndResume("ਚੋਣ ਸਮਝ ਨਹੀਂ ਆਈ। ਕਿਰਪਾ ਕਰਕੇ ਨਾਮ ਨਾਲ ਦੁਬਾਰਾ ਕਾਲ ਕਹੋ।");
+            }
+            return true;
+        }
+
         if ("sms_body".equals(pendingAction)) {
             if (lower.matches("(?s).*(\\b(cancel|stop)\\b|ਰੱਦ|ਨਹੀਂ|रद्द|नहीं).*")) {
                 clearPendingAction();
@@ -162,7 +185,36 @@ public class WakeService extends Service {
         }
 
         Matcher numberMatcher = Pattern.compile("(?<!\\d)(?:\\+?91[ -]?)?[6-9]\\d{9}(?!\\d)").matcher(normalized);
-        if (!numberMatcher.find()) return false;
+        if (!numberMatcher.find()) {
+            boolean callIntent = lower.matches("(?s).*(\\b(call|phone|dial|ring)\\b|ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|ਕਰੋ|ਲਗਾ|ਲਾ ਦੇ|कॉल|फोन|लगाओ|करो).*");
+            if (!callIntent) return false;
+            String contactName = normalized.replaceAll("(?i)\\b(hey\\s+jarvis|jarvis|please|call|phone|dial|ring|to|nu|noo|te|la|lagaa|laga|kar|karo|de|do)\\b", " ");
+            contactName = contactName.replaceAll("(ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|ਨੂੰ|ਨੁੰ|ਤੇ|ਲਗਾ ਦਿਓ|ਲਗਾ ਦੇ|ਲਾ ਦੇ|ਕਰੋ|ਕਰ|ਹੈ|ਜਾਰਵਿਸ|ਕਾਲ ਕਰੋ|ਕਾਲ ਲਗਾ ਦਿਓ|ਕਾਲ ਲਾ ਦੇ|ਕਰ ਦੇ|करो|कॉल|फोन|लगाओ|लगाइए|कर दो|को)", " ");
+            contactName = contactName.replaceAll("[,.:;!?]", " ").trim().replaceAll("\\s+", " ");
+            if (contactName.isEmpty()) {
+                speakAndResume("ਕਿਸ contact ਨੂੰ ਕਾਲ ਕਰਨੀ ਹੈ? ਨਾਮ ਦੱਸੋ।");
+                return true;
+            }
+            if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                speakAndResume("Contacts permission ਨਹੀਂ ਮਿਲੀ। JARVIS settings ਵਿੱਚ Contacts permission ਦਿਓ।");
+                return true;
+            }
+            ArrayList<String[]> matches = findContacts(contactName);
+            if (matches.isEmpty()) {
+                speakAndResume(contactName + " ਨਾਮ ਦਾ contact ਨਹੀਂ ਮਿਲਿਆ।");
+            } else if (matches.size() == 1) {
+                executePhoneAction("call", matches.get(0)[1], null);
+            } else {
+                pendingContactMatches.clear();
+                pendingContactMatches.addAll(matches);
+                StringBuilder prompt = new StringBuilder("ਇਸ ਨਾਮ ਦੇ ਕਈ contacts ਹਨ। ");
+                for (int i = 0; i < Math.min(matches.size(), 4); i++) prompt.append(i + 1).append(". ").append(matches.get(i)[0]).append("। ");
+                prompt.append("ਜਿਸ ਨੂੰ ਕਾਲ ਕਰਨੀ ਹੈ ਉਸ ਦਾ ਨੰਬਰ ਬੋਲੋ।");
+                pendingAction = "choose_contact";
+                speakAndResume(prompt.toString());
+            }
+            return true;
+        }
         String number = numberMatcher.group().replaceAll("[^0-9+]", "");
         if (number.startsWith("+91")) number = number.substring(3);
         else if (number.startsWith("91") && number.length() == 12) number = number.substring(2);
@@ -190,6 +242,43 @@ public class WakeService extends Service {
         }
         executePhoneAction(isWhatsApp ? "whatsapp" : "sms", number, body);
         return true;
+    }
+
+    private ArrayList<String[]> findContacts(String name) {
+        ArrayList<String[]> found = new ArrayList<>();
+        Cursor cursor = null;
+        try {
+            String[] projection = {
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            };
+            cursor = getContentResolver().query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+                new String[]{"%" + name + "%"},
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
+            );
+            if (cursor != null) {
+                while (cursor.moveToNext() && found.size() < 8) {
+                    String display = cursor.getString(0);
+                    String phone = cursor.getString(1);
+                    if (phone == null) continue;
+                    phone = phone.replaceAll("[^0-9+]", "");
+                    if (phone.startsWith("+91")) phone = phone.substring(3);
+                    else if (phone.startsWith("91") && phone.length() == 12) phone = phone.substring(2);
+                    if (phone.matches("[6-9]\\d{9}")) {
+                        boolean duplicate = false;
+                        for (String[] item : found) if (item[1].equals(phone)) duplicate = true;
+                        if (!duplicate) found.add(new String[]{display, phone});
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return found;
     }
 
     private String extractMessageBody(String command, String number) {
@@ -266,6 +355,7 @@ public class WakeService extends Service {
         pendingAction = null;
         pendingNumber = null;
         pendingMessage = null;
+        pendingContactMatches.clear();
     }
 
     private void askGemini(String prompt) {
