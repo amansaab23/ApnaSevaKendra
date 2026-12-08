@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
         root.setBackground(bg);
 
         TextView eyebrow = new TextView(this);
-        eyebrow.setText("PERSONAL AI • VOICE INTERFACE");
+        eyebrow.setText("◈  NEURAL INTERFACE  //  PERSONAL AI");
         eyebrow.setTextColor(Color.rgb(103, 221, 255));
         eyebrow.setTextSize(11);
         eyebrow.setLetterSpacing(0.18f);
@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
 
         TextView title = new TextView(this);
         title.setText("J.A.R.V.I.S");
+        title.setShadowLayer(dp(18), 0, 0, Color.rgb(0, 190, 255));
         title.setTextColor(Color.WHITE);
         title.setTextSize(36);
         title.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
@@ -85,7 +86,7 @@ public class MainActivity extends Activity {
         root.addView(title, matchWrap());
 
         TextView sub = new TextView(this);
-        sub.setText("JUST A RATHER VERY INTELLIGENT SYSTEM");
+        sub.setText("JUST A RATHER VERY INTELLIGENT SYSTEM  •  MK-II");
         sub.setTextColor(Color.rgb(142, 169, 197));
         sub.setTextSize(9);
         sub.setLetterSpacing(0.10f);
@@ -98,6 +99,7 @@ public class MainActivity extends Activity {
         orbCard.setPadding(dp(18), dp(20), dp(18), dp(20));
         TextView orb = new TextView(this);
         orb.setText("◉");
+        orb.setShadowLayer(dp(22), 0, 0, Color.rgb(0, 195, 255));
         orb.setTextColor(Color.rgb(83, 220, 255));
         orb.setTextSize(62);
         orb.setGravity(Gravity.CENTER);
@@ -109,7 +111,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams orbParams = new LinearLayout.LayoutParams(dp(118), dp(118));
         orbCard.addView(orb, orbParams);
         TextView tagline = new TextView(this);
-        tagline.setText("YOUR VOICE. YOUR COMMAND.");
+        tagline.setText("◈  CORE SYSTEM  •  VOICE LINK READY  ◈");
         tagline.setTextColor(Color.rgb(137, 203, 226));
         tagline.setTextSize(10);
         tagline.setLetterSpacing(0.12f);
@@ -120,7 +122,7 @@ public class MainActivity extends Activity {
         LinearLayout statusCard = card();
         statusCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         TextView statusLabel = new TextView(this);
-        statusLabel.setText("SYSTEM STATUS");
+        statusLabel.setText("●  LIVE SYSTEM TELEMETRY");
         statusLabel.setTextColor(Color.rgb(93, 210, 245));
         statusLabel.setTextSize(10);
         statusLabel.setLetterSpacing(0.12f);
@@ -135,7 +137,7 @@ public class MainActivity extends Activity {
         root.addView(statusCard, matchWrapWithMargins(0, 0, 0, 18));
 
         Button listen = new Button(this);
-        listen.setText("🎙   TALK TO JARVIS");
+        listen.setText("◉   INITIATE VOICE SESSION");
         styleButton(listen, Color.rgb(15, 91, 132));
         root.addView(listen, matchWrapWithMargins(0, 0, 0, 10));
         listen.setOnClickListener(v -> startListening());
@@ -143,7 +145,7 @@ public class MainActivity extends Activity {
         LinearLayout keyCard = card();
         keyCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         TextView keyTitle = new TextView(this);
-        keyTitle.setText("GEMINI CONNECTION");
+        keyTitle.setText("⬡  NEURAL ENGINE  /  GEMINI LINK");
         keyTitle.setTextColor(Color.rgb(93, 210, 245));
         keyTitle.setTextSize(10);
         keyTitle.setLetterSpacing(0.12f);
@@ -164,7 +166,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams keyParams = matchWrapWithMargins(0, 12, 0, 10);
         keyCard.addView(apiKey, keyParams);
         Button save = new Button(this);
-        save.setText("SECURELY SAVE API KEY");
+        save.setText("⬡  PAIR & SECURE API KEY");
         styleButton(save, Color.rgb(29, 69, 93));
         keyCard.addView(save, matchWrap());
         save.setOnClickListener(v -> {
@@ -187,7 +189,7 @@ public class MainActivity extends Activity {
         root.addView(keyCard, matchWrapWithMargins(0, 0, 0, 18));
 
         Button activate = new Button(this);
-        activate.setText("⚡   ACTIVATE HEY JARVIS");
+        activate.setText("⚡   ENABLE ALWAYS-READY MODE");
         styleButton(activate, Color.rgb(0, 126, 160));
         root.addView(activate, matchWrapWithMargins(0, 0, 0, 10));
         activate.setOnClickListener(v -> {
@@ -206,7 +208,7 @@ public class MainActivity extends Activity {
         });
 
         Button stop = new Button(this);
-        stop.setText("■   STOP LISTENING");
+        stop.setText("■   DISCONNECT VOICE LINK");
         styleButton(stop, Color.rgb(64, 43, 62));
         root.addView(stop, matchWrap());
         stop.setOnClickListener(v -> {
@@ -215,7 +217,7 @@ public class MainActivity extends Activity {
         });
 
         TextView footer = new TextView(this);
-        footer.setText("Punjabi  •  हिंदी  •  English     |     PRIVATE ON-DEVICE KEY STORAGE");
+        footer.setText("PUNJABI  /  हिंदी  /  ENGLISH   •   ENCRYPTED LOCAL KEY VAULT");
         footer.setTextColor(Color.rgb(104, 133, 159));
         footer.setTextSize(9);
         footer.setGravity(Gravity.CENTER);
