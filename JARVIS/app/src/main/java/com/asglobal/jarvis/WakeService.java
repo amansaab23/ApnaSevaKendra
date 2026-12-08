@@ -140,29 +140,25 @@ public class WakeService extends Service {
 
 
     /**
-     * Handles a small, explicit allow-list of phone actions.
-     * Calls open the system dialer (never place a call silently).
-     * Messages open the SMS composer with text prefilled (the user presses Send).
+     * Direct phone actions only run when the spoken command clearly names
+     * the action and contains a valid Indian mobile number.
      */
     private boolean handlePhoneCommand(String command) {
         String normalized = command == null ? "" : command.trim();
         String lower = normalized.toLowerCase(Locale.ROOT);
 
-        if (pendingAction != null) {
-            if (lower.matches("(?s).*(\\byes\\b|\\bconfirm\\b|ਹਾਂ|ਹਾਂਜੀ|ਠੀਕ ਹੈ|करो|हाँ|जी हाँ).*")) {
-                String action = pendingAction;
-                String number = pendingNumber;
-                String message = pendingMessage;
+        if ("sms_body".equals(pendingAction)) {
+            if (lower.matches("(?s).*(\\b(cancel|stop)\\b|ਰੱਦ|ਨਹੀਂ|रद्द|नहीं).*")) {
                 clearPendingAction();
-                executePhoneAction(action, number, message);
+                speakAndResume("ਠੀਕ ਹੈ, ਮੈਸੇਜ ਰੱਦ ਕਰ ਦਿੱਤਾ।");
                 return true;
             }
-            if (lower.matches("(?s).*(\\bno\\b|\\bcancel\\b|ਨਹੀਂ|ਰੱਦ|नहीं|रद्द).*")) {
-                clearPendingAction();
-                speakAndResume("ਠੀਕ ਹੈ, ਮੈਂ ਰੱਦ ਕਰ ਦਿੱਤਾ।");
-                return true;
-            }
+            String number = pendingNumber;
             clearPendingAction();
+            String body = normalized.trim();
+            if (!body.isEmpty()) executePhoneAction("sms", number, body);
+            else speakAndResume("ਮੈਸੇਜ ਖਾਲੀ ਹੈ। ਮੈਂ ਨਹੀਂ ਭੇਜਿਆ।");
+            return true;
         }
 
         Matcher numberMatcher = Pattern.compile("(?<!\\d)(?:\\+?91[ -]?)?[6-9]\\d{9}(?!\\d)").matcher(normalized);
@@ -172,53 +168,92 @@ public class WakeService extends Service {
         else if (number.startsWith("91") && number.length() == 12) number = number.substring(2);
 
         boolean isWhatsApp = lower.matches("(?s).*(\\bwhatsapp\\b|ਵਟਸਐਪ|व्हाट्सऐप).*");
-        boolean isMessage = isWhatsApp || lower.matches("(?s).*(\\b(message|text|sms)\\b|ਮੈਸੇਜ|ਸੁਨੇਹਾ|मैसेज|संदेश).*");
-        boolean isCall = lower.matches("(?s).*(\\b(call|phone|dial|ring)\\b|ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|ਕਰੋ|कॉल|फोन).*");
+        boolean isMessage = isWhatsApp || lower.matches("(?s).*(\\b(send|message|text|sms)\\b|ਭੇਜੋ|ਮੈਸੇਜ|ਸੁਨੇਹਾ|भेजो|मैसेज|संदेश).*");
+        boolean isCall = lower.matches("(?s).*(\\b(call|phone|dial|ring)\\b|ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|कॉल|फोन).*");
         if (!isMessage && !isCall) return false;
 
-        pendingNumber = number;
-        if (isMessage) {
-            Matcher bodyMatcher = Pattern.compile("(?i)(?:\\b(?:saying|that|message is)\\b|ਕਿ|ਲਿਖੋ|कि|लिखो)\\s+(.+)$").matcher(normalized);
-            pendingMessage = bodyMatcher.find() ? bodyMatcher.group(1).trim() : "";
-            pendingAction = isWhatsApp ? "whatsapp" : "sms";
-            if (isWhatsApp) {
-                speakAndResume("ਕੀ ਮੈਂ " + number + " ਲਈ WhatsApp chat ਖੋਲ੍ਹਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।");
-            } else {
-                speakAndResume("ਕੀ ਮੈਂ " + number + " ਲਈ SMS ਮੈਸੇਜ ਤਿਆਰ ਕਰਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।");
-            }
-        } else {
-            pendingMessage = null;
-            pendingAction = "call";
-            speakAndResume("ਕੀ ਮੈਂ " + number + " ਦਾ ਨੰਬਰ ਡਾਇਲਰ ਵਿੱਚ ਖੋਲ੍ਹਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।");
+        if (isCall && !isMessage) {
+            executePhoneAction("call", number, null);
+            return true;
         }
-        handler.postDelayed(this::clearPendingAction, 30000);
+
+        String body = extractMessageBody(normalized, number);
+        if (body.isEmpty()) {
+            if (isWhatsApp) {
+                executePhoneAction("whatsapp", number, "");
+            } else {
+                pendingAction = "sms_body";
+                pendingNumber = number;
+                speakAndResume("ਕਿਹੜਾ SMS ਭੇਜਣਾ ਹੈ? ਮੈਸੇਜ ਬੋਲੋ।");
+            }
+            return true;
+        }
+        executePhoneAction(isWhatsApp ? "whatsapp" : "sms", number, body);
         return true;
+    }
+
+    private String extractMessageBody(String command, String number) {
+        String body = command.replace(number, " ");
+        body = body.replaceAll("(?i)\\+?91[ -]?[6-9]\\d{9}", " ");
+        body = body.replaceFirst("(?i)^\\s*(?:please\\s*)?(?:send|text|sms|message|whatsapp)\\b", " ");
+        body = body.replaceFirst("^\\s*(?:ਮੈਸੇਜ|ਸੁਨੇਹਾ|ਭੇਜੋ|ਵਟਸਐਪ|मैसेज|संदेश|भेजो|व्हाट्सऐप)\\s*", " ");
+        body = body.replaceFirst("(?i)^\\s*(?:this\\s+)?(?:message\\s+)?(?:saying|that|is|to)\\b", " ");
+        body = body.replaceFirst("(?i)\\bto\\s*$", " ");
+        body = body.replaceAll("^[\\s,:;.-]+|[\\s,:;.-]+$", "").trim();
+        return body;
     }
 
     private void executePhoneAction(String action, String number, String message) {
         try {
-            Intent intent;
             if ("call".equals(action)) {
-                intent = new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + number));
-            } else if ("whatsapp".equals(action)) {
+                if (checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    Intent call = new Intent(Intent.ACTION_CALL, android.net.Uri.parse("tel:" + number));
+                    call.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(call);
+                    speakAndResume("ਹੁਣ ਕਾਲ ਲਗਾ ਰਿਹਾ ਹਾਂ।");
+                } else {
+                    Intent dial = new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + number));
+                    dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(dial);
+                    speakAndResume("Call permission ਨਹੀਂ ਮਿਲੀ। Dialer ਖੁੱਲ੍ਹ ਗਿਆ ਹੈ; Call ਦਬਾਓ।");
+                }
+                return;
+            }
+
+            if ("sms".equals(action)) {
+                if (message == null || message.trim().isEmpty()) {
+                    speakAndResume("ਮੈਸੇਜ ਖਾਲੀ ਹੈ, ਇਸ ਲਈ ਨਹੀਂ ਭੇਜਿਆ।");
+                    return;
+                }
+                if (checkSelfPermission(android.Manifest.permission.SEND_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    android.telephony.SmsManager sms = android.telephony.SmsManager.getDefault();
+                    if (message.length() > 160) {
+                        java.util.ArrayList<String> parts = sms.divideMessage(message);
+                        sms.sendMultipartTextMessage(number, null, parts, null, null);
+                    } else {
+                        sms.sendTextMessage(number, null, message, null, null);
+                    }
+                    speakAndResume("SMS ਭੇਜਣ ਦੀ ਬੇਨਤੀ ਭੇਜ ਦਿੱਤੀ ਹੈ।");
+                } else {
+                    Intent send = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + number));
+                    send.putExtra("sms_body", message);
+                    send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(send);
+                    speakAndResume("SMS permission ਨਹੀਂ ਮਿਲੀ। ਮੈਸੇਜ ਤਿਆਰ ਹੈ; Send ਦਬਾਓ।");
+                }
+                return;
+            }
+
+            if ("whatsapp".equals(action)) {
                 String text = message == null ? "" : message;
                 String uri = "https://wa.me/91" + number + (text.isEmpty() ? "" : "?text=" + android.net.Uri.encode(text));
-                intent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri));
-            } else {
-                intent = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + number));
-                if (message != null && !message.isEmpty()) intent.putExtra("sms_body", message);
-            }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-            if ("call".equals(action)) {
-                speakAndResume("ਡਾਇਲਰ ਖੁੱਲ੍ਹ ਗਿਆ ਹੈ। ਕਾਲ ਕਰਨ ਲਈ ਫੋਨ ਵਿੱਚ ਬਟਨ ਦਬਾਓ।");
-            } else if ("whatsapp".equals(action)) {
+                Intent whatsapp = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri));
+                whatsapp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(whatsapp);
                 speakAndResume("WhatsApp chat ਖੁੱਲ੍ਹ ਗਈ ਹੈ। ਮੈਸੇਜ ਚੈੱਕ ਕਰਕੇ Send ਤੁਸੀਂ ਖੁਦ ਦਬਾਓ।");
-            } else {
-                speakAndResume("SMS ਐਪ ਖੁੱਲ੍ਹ ਗਈ ਹੈ। ਮੈਸੇਜ ਚੈੱਕ ਕਰਕੇ Send ਦਬਾਓ।");
             }
         } catch (Exception e) {
-            speakAndResume("ਮਾਫ਼ ਕਰਨਾ, ਫੋਨ ਐਪ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ।");
+            speakAndResume("ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਕਾਰਵਾਈ ਨਹੀਂ ਹੋ ਸਕੀ। Permission, SIM ਅਤੇ ਨੈੱਟਵਰਕ ਚੈੱਕ ਕਰੋ।");
         }
     }
 
