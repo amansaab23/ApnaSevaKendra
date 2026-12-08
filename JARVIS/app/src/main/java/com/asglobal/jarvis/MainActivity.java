@@ -173,7 +173,12 @@ public class MainActivity extends Activity {
                 try {
                     saveEncrypted(key);
                     apiKey.setText("");
-                    status.setText("Gemini key encrypted and saved securely on this device.");
+                    status.setText("Gemini key encrypted and saved. Starting JARVIS automatically...");
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        startWakeService();
+                    } else {
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
+                    }
                 } catch (Exception e) {
                     status.setText("Could not securely save key: " + safeMessage(e));
                 }
@@ -191,7 +196,7 @@ public class MainActivity extends Activity {
             if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.CALL_PHONE);
             if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.SEND_SMS);
             if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.READ_CONTACTS);
-            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.READ_CONTACTS);
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.POST_NOTIFICATIONS);
             if (!missing.isEmpty()) {
                 requestPermissions(missing.toArray(new String[0]), MIC_PERMISSION);
                 status.setText("Allow microphone, contacts, phone-call and SMS permissions to use all voice features.");
@@ -219,6 +224,19 @@ public class MainActivity extends Activity {
 
         scroll.addView(root);
         setContentView(scroll);
+
+        // Resume the voice assistant automatically when the user has already
+        // saved a key and granted microphone access on this device.
+        new android.os.Handler(getMainLooper()).postDelayed(() -> {
+            if (hasSavedGeminiKey() &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startWakeService();
+            } else if (!hasSavedGeminiKey()) {
+                status.setText("Paste your NEW Gemini API key once and tap Save. JARVIS will then start automatically.");
+            } else {
+                status.setText("Gemini key is saved. Allow microphone permission to start JARVIS automatically.");
+            }
+        }, 700);
 
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("en", "IN"));
@@ -256,6 +274,11 @@ public class MainActivity extends Activity {
         shape.setCornerRadius(dp(14));
         shape.setStroke(dp(1), Color.rgb(67, 163, 196));
         button.setBackground(shape);
+    }
+
+    private boolean hasSavedGeminiKey() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).contains("key_iv") &&
+               getSharedPreferences(PREFS, MODE_PRIVATE).contains("key_data");
     }
 
     private void startWakeService() {
