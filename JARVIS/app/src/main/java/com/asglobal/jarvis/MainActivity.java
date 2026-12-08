@@ -14,6 +14,10 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.View;
+import android.widget.ScrollView;
 import android.util.Base64;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
@@ -50,98 +54,208 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.rgb(5, 12, 28));
-        getWindow().setNavigationBarColor(Color.rgb(5, 12, 28));
+        getWindow().setStatusBarColor(Color.rgb(5, 10, 25));
+        getWindow().setNavigationBarColor(Color.rgb(5, 10, 25));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(28, 36, 28, 36);
-        root.setBackgroundColor(Color.rgb(5, 12, 28));
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(24), dp(34), dp(24), dp(28));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{Color.rgb(5, 13, 32), Color.rgb(10, 28, 52), Color.rgb(5, 10, 25)});
+        root.setBackground(bg);
+
+        TextView eyebrow = new TextView(this);
+        eyebrow.setText("PERSONAL AI • VOICE INTERFACE");
+        eyebrow.setTextColor(Color.rgb(103, 221, 255));
+        eyebrow.setTextSize(11);
+        eyebrow.setLetterSpacing(0.18f);
+        eyebrow.setGravity(Gravity.CENTER);
+        root.addView(eyebrow, matchWrap());
 
         TextView title = new TextView(this);
         title.setText("J.A.R.V.I.S");
-        title.setTextColor(Color.rgb(91, 220, 255));
-        title.setTextSize(34);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(36);
+        title.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
         title.setGravity(Gravity.CENTER);
-        root.addView(title);
+        title.setPadding(0, dp(8), 0, 0);
+        root.addView(title, matchWrap());
 
         TextView sub = new TextView(this);
-        sub.setText("PERSONAL VOICE ASSISTANT");
-        sub.setTextColor(Color.LTGRAY);
-        sub.setTextSize(12);
+        sub.setText("JUST A RATHER VERY INTELLIGENT SYSTEM");
+        sub.setTextColor(Color.rgb(142, 169, 197));
+        sub.setTextSize(9);
+        sub.setLetterSpacing(0.10f);
         sub.setGravity(Gravity.CENTER);
-        root.addView(sub);
+        sub.setPadding(0, dp(4), 0, dp(24));
+        root.addView(sub, matchWrap());
 
+        LinearLayout orbCard = card();
+        orbCard.setGravity(Gravity.CENTER);
+        orbCard.setPadding(dp(18), dp(20), dp(18), dp(20));
+        TextView orb = new TextView(this);
+        orb.setText("◉");
+        orb.setTextColor(Color.rgb(83, 220, 255));
+        orb.setTextSize(62);
+        orb.setGravity(Gravity.CENTER);
+        GradientDrawable orbBg = new GradientDrawable();
+        orbBg.setShape(GradientDrawable.OVAL);
+        orbBg.setColor(Color.rgb(10, 42, 69));
+        orbBg.setStroke(dp(2), Color.rgb(63, 197, 245));
+        orb.setBackground(orbBg);
+        LinearLayout.LayoutParams orbParams = new LinearLayout.LayoutParams(dp(118), dp(118));
+        orbCard.addView(orb, orbParams);
+        TextView tagline = new TextView(this);
+        tagline.setText("YOUR VOICE. YOUR COMMAND.");
+        tagline.setTextColor(Color.rgb(137, 203, 226));
+        tagline.setTextSize(10);
+        tagline.setLetterSpacing(0.12f);
+        tagline.setPadding(0, dp(14), 0, 0);
+        orbCard.addView(tagline);
+        root.addView(orbCard, matchWrapWithMargins(0, 0, 0, 18));
+
+        LinearLayout statusCard = card();
+        statusCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        TextView statusLabel = new TextView(this);
+        statusLabel.setText("SYSTEM STATUS");
+        statusLabel.setTextColor(Color.rgb(93, 210, 245));
+        statusLabel.setTextSize(10);
+        statusLabel.setLetterSpacing(0.12f);
+        statusCard.addView(statusLabel, matchWrap());
         status = new TextView(this);
-        status.setText("Hello. Save your Gemini API key, then activate Hey Jarvis.");
+        status.setText("Ready to assist. Save your Gemini API key, then activate hands-free mode.");
         status.setTextColor(Color.WHITE);
-        status.setTextSize(18);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(0, 48, 0, 32);
-        root.addView(status);
+        status.setTextSize(14);
+        status.setLineSpacing(dp(3), 1.0f);
+        status.setPadding(0, dp(8), 0, 0);
+        statusCard.addView(status, matchWrap());
+        root.addView(statusCard, matchWrapWithMargins(0, 0, 0, 18));
 
         Button listen = new Button(this);
-        listen.setText("🎙  SPEAK TO JARVIS");
-        root.addView(listen);
+        listen.setText("🎙   TALK TO JARVIS");
+        styleButton(listen, Color.rgb(15, 91, 132));
+        root.addView(listen, matchWrapWithMargins(0, 0, 0, 10));
         listen.setOnClickListener(v -> startListening());
 
+        LinearLayout keyCard = card();
+        keyCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        TextView keyTitle = new TextView(this);
+        keyTitle.setText("GEMINI CONNECTION");
+        keyTitle.setTextColor(Color.rgb(93, 210, 245));
+        keyTitle.setTextSize(10);
+        keyTitle.setLetterSpacing(0.12f);
+        keyCard.addView(keyTitle, matchWrap());
         apiKey = new EditText(this);
         apiKey.setSingleLine(true);
-        apiKey.setHint("Gemini API key (encrypted on this phone)");
-        apiKey.setHintTextColor(Color.GRAY);
+        apiKey.setHint("Paste Gemini API key on this phone");
+        apiKey.setHintTextColor(Color.rgb(116, 139, 164));
         apiKey.setTextColor(Color.WHITE);
+        apiKey.setTextSize(13);
         apiKey.setInputType(129);
-        root.addView(apiKey);
-
+        apiKey.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setColor(Color.rgb(8, 22, 42));
+        inputBg.setCornerRadius(dp(12));
+        inputBg.setStroke(dp(1), Color.rgb(43, 82, 112));
+        apiKey.setBackground(inputBg);
+        LinearLayout.LayoutParams keyParams = matchWrapWithMargins(0, 12, 0, 10);
+        keyCard.addView(apiKey, keyParams);
         Button save = new Button(this);
-        save.setText("Securely save API key");
-        root.addView(save);
+        save.setText("SECURELY SAVE API KEY");
+        styleButton(save, Color.rgb(29, 69, 93));
+        keyCard.addView(save, matchWrap());
         save.setOnClickListener(v -> {
             String key = apiKey.getText().toString().trim();
             if (!key.isEmpty()) {
                 try {
                     saveEncrypted(key);
                     apiKey.setText("");
-                    status.setText("Gemini key encrypted and saved on this device.");
+                    status.setText("Gemini key encrypted and saved securely on this device.");
                 } catch (Exception e) {
                     status.setText("Could not securely save key: " + safeMessage(e));
                 }
             }
         });
+        root.addView(keyCard, matchWrapWithMargins(0, 0, 0, 18));
+
         Button activate = new Button(this);
-        activate.setText("▶  START HANDS-FREE JARVIS");
-        root.addView(activate);
+        activate.setText("⚡   ACTIVATE HEY JARVIS");
+        styleButton(activate, Color.rgb(0, 126, 160));
+        root.addView(activate, matchWrapWithMargins(0, 0, 0, 10));
         activate.setOnClickListener(v -> {
             ArrayList<String> missing = new ArrayList<>();
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.RECORD_AUDIO);
             if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.CALL_PHONE);
             if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.SEND_SMS);
+            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.READ_CONTACTS);
+            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.READ_CONTACTS);
             if (!missing.isEmpty()) {
                 requestPermissions(missing.toArray(new String[0]), MIC_PERMISSION);
-                status.setText("Allow microphone, phone-call and SMS permissions. If Call/SMS permission is denied, JARVIS will open the phone app instead.");
+                status.setText("Allow microphone, contacts, phone-call and SMS permissions to use all voice features.");
                 return;
             }
             startWakeService();
         });
 
         Button stop = new Button(this);
-        stop.setText("■  STOP JARVIS");
-        root.addView(stop);
+        stop.setText("■   STOP LISTENING");
+        styleButton(stop, Color.rgb(64, 43, 62));
+        root.addView(stop, matchWrap());
         stop.setOnClickListener(v -> {
             stopService(new Intent(this, WakeService.class));
             status.setText("JARVIS listening stopped.");
         });
 
-        setContentView(root);
+        TextView footer = new TextView(this);
+        footer.setText("Punjabi  •  हिंदी  •  English     |     PRIVATE ON-DEVICE KEY STORAGE");
+        footer.setTextColor(Color.rgb(104, 133, 159));
+        footer.setTextSize(9);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(22), 0, 0);
+        root.addView(footer, matchWrap());
+
+        scroll.addView(root);
+        setContentView(scroll);
 
         tts = new TextToSpeech(this, result -> {
-            if (result == TextToSpeech.SUCCESS) {
-                tts.setLanguage(new Locale("en", "IN"));
-            }
+            if (result == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("en", "IN"));
         });
-        if (SpeechRecognizer.isRecognitionAvailable(this)) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-        }
+        if (SpeechRecognizer.isRecognitionAvailable(this)) recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+    }
+
+    private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density + 0.5f); }
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+    private LinearLayout.LayoutParams matchWrapWithMargins(int left, int top, int right, int bottom) {
+        LinearLayout.LayoutParams p = matchWrap();
+        p.setMargins(dp(left), dp(top), dp(right), dp(bottom));
+        return p;
+    }
+    private LinearLayout card() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(Color.rgb(12, 29, 51));
+        shape.setCornerRadius(dp(20));
+        shape.setStroke(dp(1), Color.rgb(29, 69, 96));
+        panel.setBackground(shape);
+        return panel;
+    }
+    private void styleButton(Button button, int color) {
+        button.setAllCaps(false);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        button.setPadding(dp(14), dp(8), dp(14), dp(8));
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(14));
+        shape.setStroke(dp(1), Color.rgb(67, 163, 196));
+        button.setBackground(shape);
     }
 
     private void startWakeService() {
