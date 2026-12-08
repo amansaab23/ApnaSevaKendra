@@ -149,7 +149,7 @@ public class WakeService extends Service {
         String lower = normalized.toLowerCase(Locale.ROOT);
 
         if (pendingAction != null) {
-            if (lower.matches("(?s).*(\byes\b|\bconfirm\b|ਹਾਂ|ਹਾਂਜੀ|ਠੀਕ ਹੈ|करो|हाँ|जी हाँ).*")) {
+            if (lower.matches("(?s).*(\\byes\\b|\\bconfirm\\b|ਹਾਂ|ਹਾਂਜੀ|ਠੀਕ ਹੈ|करो|हाँ|जी हाँ).*")) {
                 String action = pendingAction;
                 String number = pendingNumber;
                 String message = pendingMessage;
@@ -157,7 +157,7 @@ public class WakeService extends Service {
                 executePhoneAction(action, number, message);
                 return true;
             }
-            if (lower.matches("(?s).*(\bno\b|\bcancel\b|ਨਹੀਂ|ਰੱਦ|नहीं|रद्द).*")) {
+            if (lower.matches("(?s).*(\\bno\\b|\\bcancel\\b|ਨਹੀਂ|ਰੱਦ|नहीं|रद्द).*")) {
                 clearPendingAction();
                 speakAndResume("ਠੀਕ ਹੈ, ਮੈਂ ਰੱਦ ਕਰ ਦਿੱਤਾ।");
                 return true;
@@ -165,19 +165,19 @@ public class WakeService extends Service {
             clearPendingAction();
         }
 
-        Matcher numberMatcher = Pattern.compile("(?<!\d)(?:\+?91[ -]?)?[6-9]\d{9}(?!\d)").matcher(normalized);
+        Matcher numberMatcher = Pattern.compile("(?<!\\d)(?:\\+?91[ -]?)?[6-9]\\d{9}(?!\\d)").matcher(normalized);
         if (!numberMatcher.find()) return false;
         String number = numberMatcher.group().replaceAll("[^0-9+]", "");
         if (number.startsWith("+91")) number = number.substring(3);
         else if (number.startsWith("91") && number.length() == 12) number = number.substring(2);
 
-        boolean isMessage = lower.matches("(?s).*(\b(message|text|sms|whatsapp)\b|ਮੈਸੇਜ|ਸੁਨੇਹਾ|मैसेज|संदेश).*");
-        boolean isCall = lower.matches("(?s).*(\b(call|phone|dial|ring)\b|ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|ਕਰੋ|कॉल|फोन).*");
+        boolean isMessage = lower.matches("(?s).*(\\b(message|text|sms|whatsapp)\\b|ਮੈਸੇਜ|ਸੁਨੇਹਾ|मैसेज|संदेश).*");
+        boolean isCall = lower.matches("(?s).*(\\b(call|phone|dial|ring)\\b|ਕਾਲ|ਫੋਨ|ਫ਼ੋਨ|ਕਰੋ|कॉल|फोन).*");
         if (!isMessage && !isCall) return false;
 
         pendingNumber = number;
         if (isMessage) {
-            Matcher bodyMatcher = Pattern.compile("(?i)(?:\b(?:saying|that|message is)\b|ਕਿ|ਲਿਖੋ|कि|लिखो)\s+(.+)$").matcher(normalized);
+            Matcher bodyMatcher = Pattern.compile("(?i)(?:\\b(?:saying|that|message is)\\b|ਕਿ|ਲਿਖੋ|कि|लिखो)\\s+(.+)$").matcher(normalized);
             pendingMessage = bodyMatcher.find() ? bodyMatcher.group(1).trim() : "";
             pendingAction = "sms";
             speakAndResume("ਕੀ ਮੈਂ " + number + " ਲਈ ਮੈਸੇਜ ਤਿਆਰ ਕਰਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।");
@@ -284,9 +284,19 @@ public class WakeService extends Service {
 
     private void speakAndResume(String message) {
         if (tts != null) {
-            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_error");
-            resumeWakeWord(3000);
-        } else resumeWakeWord(1500);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) {
+                    if ("jarvis_prompt".equals(id)) resumeWakeWord(800);
+                }
+                @Override public void onError(String id) {
+                    if ("jarvis_prompt".equals(id)) resumeWakeWord(800);
+                }
+            });
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_prompt");
+        } else {
+            resumeWakeWord(1500);
+        }
     }
 
     private void resumeWakeWord(long delayMs) {
