@@ -11,14 +11,15 @@ A separate Android-only personal voice assistant project. It is kept under the `
 - After the wake phrase, Android SpeechRecognizer captures one spoken command, Gemini 2.5 Flash generates a response, and Android TextToSpeech reads it aloud.
 - Supports Punjabi (Gurmukhi), Hindi and English response scripts; speech recognition language availability depends on the Android speech provider.
 - Gemini API key is encrypted with AES-GCM using a key held by Android Keystore.
-- Confirmed phone actions: opens the system dialer for a phone number, opens an SMS composer, or opens a WhatsApp chat with an optional prefilled message. JARVIS never presses Call or Send for you.
+- Explicit voice call commands place a call directly using Android CALL_PHONE permission. Explicit SMS send commands submit the SMS directly using Android SEND_SMS permission. If either permission is denied, JARVIS falls back to the system dialer or SMS composer.
+- WhatsApp commands open the WhatsApp chat with optional prefilled text; Android does not provide a safe standard intent for silently pressing WhatsApp Send, so the user must review and tap Send.
 
 ## First-time setup
 
 1. Install the debug APK on the Android phone.
 2. Open JARVIS and paste your Gemini API key.
 3. Tap **Securely save API key**. The key stays encrypted on this phone; never share it in chat or commit it to GitHub.
-4. Grant microphone permission.
+4. Grant microphone, phone-call and SMS permissions. Call/SMS permissions are needed for direct voice actions; if denied, the app falls back to the phone dialer or SMS composer.
 5. Tap **Activate Hey Jarvis** while JARVIS is visible. Keep the ongoing JARVIS notification active.
 6. Say **Hey Jarvis**, wait for the acknowledgement, then speak your command.
 7. Use **Stop JARVIS** to stop the foreground microphone service.
@@ -26,8 +27,9 @@ A separate Android-only personal voice assistant project. It is kept under the `
 ## Phone-action limits
 
 - Phone actions currently require a 10-digit Indian mobile number in the recognized speech. Contact-name lookup is not implemented yet.
-- WhatsApp handoff opens the chat using a `wa.me` link. It does not read existing incoming messages or send a reply automatically; review the draft and press Send yourself.
-- Calls open the Android dialer only. Review the number and press Call yourself.
+- A clear spoken call command with a number starts the call directly after Android CALL_PHONE permission is granted. Check the recognized number carefully; calls may incur charges.
+- A clear spoken SMS send command with a number and message submits the SMS directly after Android SEND_SMS permission is granted. Delivery depends on SIM, carrier and network; the app does not guarantee delivery.
+- WhatsApp opens the chat using a `wa.me` link with optional prefilled text. It does not read existing incoming messages or send a reply automatically; review the draft and press Send yourself.
 
 ## Important Android limitations
 
