@@ -2,33 +2,38 @@
 
 A separate Android-only personal voice assistant project. It is kept under the `JARVIS/` directory and does not replace or modify the existing Apna Seva Kendra app.
 
-## Current build
+## Current implementation
 
-- Native Android app, package: `com.asglobal.jarvis`
-- Voice input through Android SpeechRecognizer.
-- Gemini 2.5 Flash text responses over HTTPS.
-- Android TextToSpeech replies, selecting Punjabi/Hindi/English voice from the script used in the response when the device has that voice installed.
-- Gemini API key is encrypted with AES-GCM using a key held in Android Keystore.
-- Debug APK is published as the `JARVIS-debug-apk` artifact after a successful GitHub Actions build.
+- Native Android app, package: `com.asglobal.jarvis`.
+- Local "Hey Jarvis" wake-word detection using the Android openWakeWord port and its bundled HEY_JARVIS model.
+- Wake-word detection is performed on-device; the wake-word audio is not sent to Gemini.
+- A microphone foreground service keeps the detector active after the user explicitly starts it from the app.
+- After the wake phrase, Android SpeechRecognizer captures one spoken command, Gemini 2.5 Flash generates a response, and Android TextToSpeech reads it aloud.
+- Supports Punjabi (Gurmukhi), Hindi and English response scripts; speech recognition language availability depends on the Android speech provider.
+- Gemini API key is encrypted with AES-GCM using a key held by Android Keystore.
 
-## Setup
+## First-time setup
 
-1. Install the debug APK on an Android phone.
-2. Open JARVIS and paste your own Gemini API key in the setup field.
-3. Tap **Securely save API key**. The key is encrypted on the phone; do not share it in chat or commit it to GitHub.
-4. Tap **Speak to JARVIS** and speak. Android's installed speech recognition service must support the language you use.
+1. Install the debug APK on the Android phone.
+2. Open JARVIS and paste your Gemini API key.
+3. Tap **Securely save API key**. The key stays encrypted on this phone; never share it in chat or commit it to GitHub.
+4. Grant microphone permission.
+5. Tap **Activate Hey Jarvis** while JARVIS is visible. Keep the ongoing JARVIS notification active.
+6. Say **Hey Jarvis**, wait for the acknowledgement, then speak your command.
+7. Use **Stop JARVIS** to stop the foreground microphone service.
 
-## Not yet implemented
+## Important Android limitations
 
-The phrase **Hey Jarvis** is not yet an active wake word. The foreground microphone service from the earliest scaffold is not a wake-word detector and is intentionally not presented as one. Continuous screen-off wake-word listening requires a dedicated on-device keyword model/runtime, explicit microphone foreground-service permissions and careful Android battery/OS handling. This is a separate next development stage; it must be tested on the target phone before claiming it works.
+- Android requires the microphone foreground service to be started while the app is visible and microphone permission is granted. Do not expect it to start itself after a force-stop or reboot.
+- Screen-off listening is intended to continue while the foreground service remains active, but must be verified on the target phone. Battery optimization, OEM power management, Android updates, and microphone privacy controls may stop or suspend it.
+- Speech recognition requires a compatible Android speech provider and internet may be required by that provider. Punjabi/Hindi/English auto-detection is not guaranteed on every phone.
+- Punjabi/Hindi text-to-speech voices must be installed in Android settings for spoken replies in those languages.
+- This is a debug/testing build. It has not yet been device-tested on the target Motorola phone. Do not treat background reliability as verified until a real screen-off test is completed.
 
-Speech recognition language availability depends on the Android speech provider and device settings. Text-to-speech requires the corresponding Punjabi/Hindi/English voice data to be installed. Android may restrict microphone foreground services when the app is not visibly started, and force-stop/battery policies can stop background operation.
+## Wake-word model licence
+
+The Android wrapper code is Apache-2.0, but its bundled openWakeWord pretrained models are licensed CC BY-NC-SA 4.0. This model is suitable only for non-commercial personal testing under that licence; do not redistribute or use it commercially without replacing it with a model whose licence permits that use.
 
 ## Build
 
-GitHub Actions workflow: `.github/workflows/jarvis-android.yml`
-
-
-The build workflow installs the Android SDK packages through the action's newline-separated package list.
-
-The CI build now installs platform-tools via setup-android and the platform/build-tools separately with sdkmanager.
+GitHub Actions workflow: `.github/workflows/jarvis-android.yml`.
