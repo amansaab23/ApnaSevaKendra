@@ -11,6 +11,7 @@ A separate Android-only personal voice assistant project. It is kept under the `
 - After the wake phrase, Android SpeechRecognizer captures one spoken command, Gemini 2.5 Flash generates a response, and Android TextToSpeech reads it aloud.
 - Supports Punjabi (Gurmukhi), Hindi and English response scripts; speech recognition language availability depends on the Android speech provider.
 - Gemini API key is encrypted with AES-GCM using a key held by Android Keystore.
+- Confirmed phone actions: opens the system dialer for a phone number, opens an SMS composer, or opens a WhatsApp chat with an optional prefilled message. JARVIS never presses Call or Send for you.
 
 ## First-time setup
 
@@ -21,6 +22,12 @@ A separate Android-only personal voice assistant project. It is kept under the `
 5. Tap **Activate Hey Jarvis** while JARVIS is visible. Keep the ongoing JARVIS notification active.
 6. Say **Hey Jarvis**, wait for the acknowledgement, then speak your command.
 7. Use **Stop JARVIS** to stop the foreground microphone service.
+
+## Phone-action limits
+
+- Phone actions currently require a 10-digit Indian mobile number in the recognized speech. Contact-name lookup is not implemented yet.
+- WhatsApp handoff opens the chat using a `wa.me` link. It does not read existing incoming messages or send a reply automatically; review the draft and press Send yourself.
+- Calls open the Android dialer only. Review the number and press Call yourself.
 
 ## Important Android limitations
 
