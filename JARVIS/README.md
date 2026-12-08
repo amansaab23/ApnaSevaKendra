@@ -30,3 +30,5 @@ GitHub Actions workflow: `.github/workflows/jarvis-android.yml`
 
 
 The build workflow installs the Android SDK packages through the action's newline-separated package list.
+
+The CI build now installs platform-tools via setup-android and the platform/build-tools separately with sdkmanager.
