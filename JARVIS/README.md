@@ -27,3 +27,6 @@ Speech recognition language availability depends on the Android speech provider 
 ## Build
 
 GitHub Actions workflow: `.github/workflows/jarvis-android.yml`
+
+
+The build workflow installs the Android SDK packages through the action's newline-separated package list.
