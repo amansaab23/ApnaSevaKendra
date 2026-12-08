@@ -308,7 +308,22 @@ public class MainActivity extends Activity {
             public void onRmsChanged(float r) {}
             public void onBufferReceived(byte[] b) {}
             public void onEndOfSpeech() { status.setText("Thinking…"); }
-            public void onError(int e) { status.setText("Could not hear clearly. Tap and try again."); }
+            public void onError(int e) {
+                String reason;
+                switch (e) {
+                    case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: reason = "Internet connection timed out."; break;
+                    case SpeechRecognizer.ERROR_NETWORK: reason = "Speech service network error. Check internet and Google speech services."; break;
+                    case SpeechRecognizer.ERROR_AUDIO: reason = "Microphone audio error. Check microphone access and close other apps using the mic."; break;
+                    case SpeechRecognizer.ERROR_SERVER: reason = "Speech recognition server error. Try again in a moment."; break;
+                    case SpeechRecognizer.ERROR_CLIENT: reason = "Speech recognizer stopped. Tap Talk to Jarvis again."; break;
+                    case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: reason = "No speech detected. Tap Talk, wait for the listening prompt, then speak."; break;
+                    case SpeechRecognizer.ERROR_NO_MATCH: reason = "No words recognized. Speak closer to the phone and try again."; break;
+                    case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: reason = "Speech service is busy. Wait a few seconds and try again."; break;
+                    case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: reason = "Microphone permission is missing. Enable it in Android Settings > Apps > JARVIS > Permissions."; break;
+                    default: reason = "Speech recognition failed. Check microphone permission, internet and Google speech services.";
+                }
+                status.setText(reason + " (error " + e + ")");
+            }
             public void onResults(Bundle b) {
                 ArrayList<String> matches = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 String said = (matches == null || matches.isEmpty()) ? "" : matches.get(0);
