@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
     private static final int MIC_PERMISSION = 41;
     private static final String PREFS = "jarvis_secure";
     private static final String KEY_ALIAS = "JARVIS_GEMINI_AES";
-    private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=";
+    private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -408,7 +408,7 @@ public class MainActivity extends Activity {
                 StringBuilder response = new StringBuilder();
                 String line;
                 while ((line = reader.readLine()) != null) response.append(line);
-                if (code < 200 || code >= 300) throw new Exception("Gemini API error (" + code + "). Check the API key and API access.");
+                if (code < 200 || code >= 300) {\n                    String detail = response.toString();\n                    if (detail.length() > 1200) detail = detail.substring(0, 1200);\n                    throw new Exception("Gemini API HTTP " + code + ": " + detail);\n                }
                 JSONObject parsed = new JSONObject(response.toString());
                 String answer = parsed.getJSONArray("candidates").getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim();
