@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
             }
         });
         Button activate = new Button(this);
-        activate.setText("▶  ACTIVATE HEY JARVIS");
+        activate.setText("▶  START HANDS-FREE JARVIS");
         root.addView(activate);
         activate.setOnClickListener(v -> {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
