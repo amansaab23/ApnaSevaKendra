@@ -47,6 +47,7 @@ import javax.crypto.spec.GCMParameterSpec;
 public class WakeService extends Service {
     public static final String ACTION_START = "com.asglobal.jarvis.START_WAKE";
     public static final String ACTION_STOP = "com.asglobal.jarvis.STOP_WAKE";
+    public static final String ACTION_LISTEN_NOW = "com.asglobal.jarvis.LISTEN_NOW";
     private static final String CHANNEL = "jarvis_mic";
     private static final int NOTIFICATION_ID = 7;
     private static final String PREFS = "jarvis_secure";
@@ -111,6 +112,9 @@ public class WakeService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && ACTION_LISTEN_NOW.equals(intent.getAction())) {
+            handler.postDelayed(this::startCommandListening, 350);
+        }
         return START_STICKY;
     }
 
@@ -123,6 +127,7 @@ public class WakeService extends Service {
 
     private void startCommandListening() {
         if (shuttingDown) return;
+        if (wakeWord != null) wakeWord.pause();
         if (recognizer == null) {
             updateNotification("Speech recognition is unavailable on this phone.");
             resumeWakeWord(3500);
