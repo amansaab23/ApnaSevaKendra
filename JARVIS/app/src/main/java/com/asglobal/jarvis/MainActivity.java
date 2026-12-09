@@ -47,7 +47,8 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private SpeechRecognizer recognizer;
     private final ExecutorService network = Executors.newSingleThreadExecutor();
-    private static final int MIC_PERMISSION = 41;\n    private boolean pendingVoiceSession = false;
+    private static final int MIC_PERMISSION = 41;
+    private boolean pendingVoiceSession = false;
     private static final String PREFS = "jarvis_secure";
     private static final String KEY_ALIAS = "JARVIS_GEMINI_AES";
     private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=";
