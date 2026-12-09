@@ -34,6 +34,13 @@ class WakeWordEngine(
     }
 
     @Synchronized
+    fun pause() {
+        if (!active) return
+        active = false
+        detector.stop()
+    }
+
+    @Synchronized
     fun resume() {
         start()
     }
