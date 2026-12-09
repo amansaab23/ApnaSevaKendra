@@ -95,7 +95,7 @@ public class WakeService extends Service {
                     String command = (matches == null || matches.isEmpty()) ? "" : matches.get(0);
                     if (command.trim().isEmpty()) {
                         resumeWakeWord(1200);
-                    } else if (!handlePhoneCommand(command)) {
+                    } else if (!handlePhoneCommand(command) && !handleAppCommand(command)) {
                         askGemini(command);
                     }
                 }
@@ -146,6 +146,79 @@ public class WakeService extends Service {
         }
     }
 
+
+
+    /**
+     * Launch common phone apps directly from natural voice commands.
+     * Unknown requests continue to Gemini.
+     */
+    private boolean handleAppCommand(String command) {
+        String lower = command == null ? "" : command.toLowerCase(Locale.ROOT).trim();
+        lower = lower.replace("hey jarvis", " ").replace("jarvis", " ").replace("please", " ");
+        boolean openIntent = lower.contains("open") || lower.contains("launch") || lower.contains("start")
+            || lower.contains("kholo") || lower.contains("khol") || lower.contains("chalao")
+            || lower.contains("ਖੋਲ੍ਹੋ") || lower.contains("ਖੋਲ") || lower.contains("ਚਲਾਓ")
+            || lower.contains("खोलो") || lower.contains("चलाओ");
+        if (!openIntent) return false;
+
+        String packageName = null;
+        String spokenName = null;
+        Intent launch = null;
+
+        if (lower.contains("youtube") || lower.contains("you tube")) {
+            packageName = "com.google.android.youtube"; spokenName = "YouTube";
+        } else if (lower.contains("chrome") || lower.contains("browser")) {
+            packageName = "com.android.chrome"; spokenName = "Chrome";
+        } else if (lower.contains("google")) {
+            packageName = "com.google.android.googlequicksearchbox"; spokenName = "Google";
+        } else if (lower.contains("camera") || lower.contains("ਕੈਮਰਾ") || lower.contains("कैमरा")) {
+            spokenName = "Camera"; launch = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+        } else if (lower.contains("whatsapp") || lower.contains("ਵਟਸਐਪ")) {
+            packageName = "com.whatsapp"; spokenName = "WhatsApp";
+        } else if (lower.contains("maps") || lower.contains("map")) {
+            packageName = "com.google.android.apps.maps"; spokenName = "Google Maps";
+        } else if (lower.contains("gmail") || lower.contains("email")) {
+            packageName = "com.google.android.gm"; spokenName = "Gmail";
+        } else if (lower.contains("settings") || lower.contains("setting")) {
+            spokenName = "Settings"; launch = new Intent(android.provider.Settings.ACTION_SETTINGS);
+        } else if (lower.contains("calculator") || lower.contains("calc")) {
+            spokenName = "Calculator";
+            launch = getPackageManager().getLaunchIntentForPackage("com.google.android.calculator");
+            if (launch == null) launch = getPackageManager().getLaunchIntentForPackage("com.android.calculator2");
+        } else if (lower.contains("clock") || lower.contains("alarm")) {
+            spokenName = "Clock";
+            launch = getPackageManager().getLaunchIntentForPackage("com.google.android.deskclock");
+            if (launch == null) launch = getPackageManager().getLaunchIntentForPackage("com.android.deskclock");
+        } else if (lower.contains("contacts") || lower.contains("contact")) {
+            spokenName = "Contacts";
+            launch = new Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI);
+        } else if (lower.contains("phone") || lower.contains("dialer")) {
+            spokenName = "Phone"; launch = new Intent(Intent.ACTION_DIAL);
+        } else if (lower.contains("gallery") || lower.contains("photos")) {
+            packageName = "com.google.android.apps.photos"; spokenName = "Photos";
+        } else if (lower.contains("play store") || lower.contains("playstore")) {
+            packageName = "com.android.vending"; spokenName = "Play Store";
+        }
+
+        if (spokenName == null) return false;
+        try {
+            if (launch == null && packageName != null) launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch == null && ("YouTube".equals(spokenName) || "Google".equals(spokenName))) {
+                String url = "YouTube".equals(spokenName) ? "https://www.youtube.com" : "https://www.google.com";
+                launch = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            }
+            if (launch == null) {
+                speakAndResume(spokenName + " app is not installed on this phone.");
+                return true;
+            }
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            speakAndResume("Opening " + spokenName + ".");
+        } catch (Exception e) {
+            speakAndResume("Could not open " + spokenName + ". Please check if it is installed.");
+        }
+        return true;
+    }
 
     /**
      * Direct phone actions only run when the spoken command clearly names
