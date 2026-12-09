@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private SpeechRecognizer recognizer;
     private final ExecutorService network = Executors.newSingleThreadExecutor();
-    private static final int MIC_PERMISSION = 41;
+    private static final int MIC_PERMISSION = 41;\n    private boolean pendingVoiceSession = false;
     private static final String PREFS = "jarvis_secure";
     private static final String KEY_ALIAS = "JARVIS_GEMINI_AES";
     private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=";
@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         listen.setText("◉   INITIATE VOICE SESSION");
         styleButton(listen, Color.rgb(15, 91, 132));
         root.addView(listen, matchWrapWithMargins(0, 0, 0, 10));
-        listen.setOnClickListener(v -> startListening());
+        listen.setOnClickListener(v -> requestVoiceSession());
 
         LinearLayout keyCard = card();
         keyCard.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -302,23 +302,46 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == MIC_PERMISSION) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startWakeService();
+                if (pendingVoiceSession) {
+                    pendingVoiceSession = false;
+                    launchVoiceSession();
+                } else {
+                    startWakeService();
+                }
                 if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
                     status.setText("JARVIS active. Call/SMS permission denied: those actions will open the phone app for manual completion.");
                 }
             } else {
+                pendingVoiceSession = false;
                 status.setText("Microphone permission is required. Enable it in Android App Settings.");
             }
         }
     }
 
+    private void requestVoiceSession() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingVoiceSession = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
+            return;
+        }
+        launchVoiceSession();
+    }
+
+    private void launchVoiceSession() {
+        try {
+            Intent service = new Intent(this, WakeService.class);
+            service.setAction(WakeService.ACTION_LISTEN_NOW);
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+            else startService(service);
+            status.setText("JARVIS: Listening for your command. You can also say Hey Jarvis hands-free.");
+        } catch (Exception e) {
+            status.setText("Could not start voice session: " + safeMessage(e));
+        }
+    }
+
     private void startListening() {
-        // The always-on wake-word service also owns the microphone. Stop it before
-        // opening the manual speech recognizer, otherwise Android may return NO_MATCH.
-        stopService(new Intent(this, WakeService.class));
-        status.setText("Switching microphone to manual voice mode…");
-        new android.os.Handler(getMainLooper()).postDelayed(this::startListeningNow, 800);
+        requestVoiceSession();
     }
 
     private void startListeningNow() {
